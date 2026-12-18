@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkRecordEntity::class,
         PersonalProfileEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class SalaryDatabase : RoomDatabase() {
@@ -296,6 +296,29 @@ abstract class SalaryDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 数据库 6 -> 7
+         *
+         * 1. 清理历史上同一天因切换薪资模式产生的重复工时记录（保留最新 id 的一条）。
+         * 2. 将 workDate 索引升级为唯一索引，从根源上防止同一天重复记录。
+         */
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    DELETE FROM work_records
+                    WHERE id NOT IN (
+                        SELECT MAX(id) FROM work_records GROUP BY workDate
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("DROP INDEX IF EXISTS index_work_records_workDate")
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_work_records_workDate ON work_records(workDate)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): SalaryDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -308,7 +331,8 @@ abstract class SalaryDatabase : RoomDatabase() {
                         MIGRATION_2_3,
                         MIGRATION_3_4,
                         MIGRATION_4_5,
-                        MIGRATION_5_6
+                        MIGRATION_5_6,
+                        MIGRATION_6_7
                     )
                     .build()
                     .also {

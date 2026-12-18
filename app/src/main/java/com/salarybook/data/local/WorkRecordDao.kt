@@ -26,6 +26,9 @@ interface WorkRecordDao {
     @Delete
     suspend fun delete(record: WorkRecordEntity)
 
+    @Query("DELETE FROM work_records WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
     // 查询全部档案的记录，包括档案已经删除的记录
     @Query(
         """

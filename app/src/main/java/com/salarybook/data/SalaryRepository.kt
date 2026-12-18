@@ -116,11 +116,35 @@ class SalaryRepository(
     }
 
     suspend fun saveRecord(record: WorkRecordEntity): Long {
-        return recordDao.insert(record)
+        // 同一天全局只允许一条记录：已存在则更新原记录，避免重复累计工时
+        val existing = recordDao.getRecordByDateGlobal(record.workDate)
+        return if (existing != null) {
+            recordDao.update(
+                record.copy(
+                    id = existing.id,
+                    createdAt = existing.createdAt
+                )
+            )
+            existing.id
+        } else {
+            recordDao.insert(record)
+        }
     }
 
     suspend fun updateRecord(record: WorkRecordEntity) {
-        recordDao.update(record)
+        val sameDate = recordDao.getRecordByDateGlobal(record.workDate)
+        if (sameDate != null && sameDate.id != record.id) {
+            // 编辑时改成另一个已有记录的日期：合并到目标日期并删除旧记录
+            recordDao.update(
+                record.copy(
+                    id = sameDate.id,
+                    createdAt = sameDate.createdAt
+                )
+            )
+            recordDao.deleteById(record.id)
+        } else {
+            recordDao.update(record)
+        }
     }
 
     suspend fun deleteRecord(record: WorkRecordEntity) {

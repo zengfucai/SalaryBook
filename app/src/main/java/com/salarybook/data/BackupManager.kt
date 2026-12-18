@@ -99,7 +99,7 @@ class BackupManager(
                 val item = recordsArray.optJSONObject(i) ?: continue
                 add(recordFromJson(item))
             }
-        }
+        }.sortedBy { it.id }.distinctBy { it.workDate }
 
         require(profiles.isNotEmpty() || records.isNotEmpty()) {
             "备份文件中没有可恢复的数据"

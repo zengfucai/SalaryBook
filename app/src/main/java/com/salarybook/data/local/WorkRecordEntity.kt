@@ -1,4 +1,4 @@
-
+﻿
 package com.salarybook.data.local
 
 import androidx.room.ColumnInfo
@@ -10,7 +10,7 @@ import androidx.room.PrimaryKey
     tableName = "work_records",
     indices = [
         Index("profileId"),
-        Index("workDate")
+        Index(value = ["workDate"], unique = true)
     ]
 )
 data class WorkRecordEntity(
@@ -84,3 +84,4 @@ data class WorkRecordEntity(
     @ColumnInfo(defaultValue = "''")
     val profileNameSnapshot: String = ""
 )
+

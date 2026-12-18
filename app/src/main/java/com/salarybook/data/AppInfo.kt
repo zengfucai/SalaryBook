@@ -1,18 +1,19 @@
 ﻿package com.salarybook.data
 
 object AppInfo {
-    const val VERSION_CODE = 18
-    const val VERSION_NAME = "2.7"
+    const val VERSION_CODE = 19
+    const val VERSION_NAME = "2.8"
     const val DEVELOPER_EMAIL = "zengyu6239@gmail.com"
     const val ALIPAY_ACCOUNT = "19104916239"
 
     val CHANGELOG: List<String> = listOf(
-        "工资报表导出改版为横向项目表头：项目名称全部位于表头一行，数值位于下一行，不再使用项目竖排列表",
-        "报表导出增加彩色表格样式：深蓝白字表头、浅蓝分组栏与合计高亮、统一边框与字体，PDF/Word/Excel 同步美化",
-        "自定义固定收入、自定义固定扣款会按个人档案动态生成导出列；新增项目自动出现在报表，删除项目自动消失",
-        "清理界面中面向开发说明的提示文案，保留预览与导出功能本身"
+        "修复工资日历累计工时超过实际记录天数的问题：自动清理历史上同一天因切换薪资模式产生的重复工时记录",
+        "数据库升级到版本 7，为工作日期增加唯一约束，同一天全局只允许存在一条工时记录",
+        "保存/编辑工时时自动按日期去重合并，避免重复记录导致首页、日历、报表、工资条金额和工时重复累计",
+        "备份恢复时自动按日期去重，防止旧备份把重复记录重新导入"
     )
 }
+
 
 
 
