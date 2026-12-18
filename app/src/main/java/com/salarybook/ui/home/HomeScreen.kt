@@ -1,4 +1,4 @@
-
+﻿
 package com.salarybook.ui.home
 
 import androidx.compose.foundation.background
@@ -97,7 +97,7 @@ fun HomeScreen() {
 
                 Text(
                     activeProfile?.name?.let { "当前档案：$it" }
-                        ?: "请先创建工作档案",
+                        ?: "请先创建薪资模式",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

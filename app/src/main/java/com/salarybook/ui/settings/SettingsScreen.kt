@@ -1,4 +1,4 @@
-
+﻿
 package com.salarybook.ui.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -158,7 +158,7 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    "工作档案",
+                    "薪资模式",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -169,13 +169,13 @@ fun SettingsScreen(
                         editorVisible = true
                     }
                 ) {
-                    Text("+ 新建档案")
+                    Text("+ 新建薪资模式")
                 }
             }
 
             if (profiles.isEmpty()) {
                 Text(
-                    "暂无工作档案，请先创建一个。",
+                    "暂无薪资模式，请先创建一个。",
                     color = SettingsSecondary,
                     fontSize = 13.sp
                 )
@@ -259,7 +259,7 @@ fun SettingsScreen(
                         TextButton(
                             onClick = {
                                 if (profiles.size <= 1) {
-                                    message = "至少需要保留一个工作档案，不能删除最后一个档案。"
+                                    message = "至少需要保留一个薪资模式，不能删除最后一个薪资模式。"
                                 } else {
                                     deletingProfile = profile
                                 }
@@ -398,7 +398,7 @@ fun SettingsScreen(
 
             SettingItem(
                 title = "数据备份",
-                description = "将档案、工时记录和时段模板导出为 JSON 文件",
+                description = "将薪资模式、工时记录和时段模板导出为 JSON 文件",
                 onClick = {
                     val timestamp = LocalDateTime.now().format(
                         DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
@@ -471,7 +471,7 @@ fun SettingsScreen(
             title = { Text("确认恢复数据") },
             text = {
                 Text(
-                    "恢复备份会覆盖当前的全部工资档案、工时记录和时段模板，且无法撤销。\n\n确定要继续吗？"
+                    "恢复备份会覆盖当前的全部薪资模式、工时记录和时段模板，且无法撤销。\n\n确定要继续吗？"
                 )
             },
             confirmButton = {
@@ -558,13 +558,13 @@ fun SettingsScreen(
                 deletingProfile = null
             },
             title = {
-                Text("删除工作档案")
+                Text("删除薪资模式")
             },
             text = {
                 Text(
                     "确定删除「${profile.name}」吗？\n\n" +
-                            "删除后，该档案将不再显示在工作档案列表中。" +
-                            "但该档案关联的历史工资记录会完整保留，不会被删除。"
+                            "删除后，该薪资模式将不再显示在薪资模式列表中。" +
+                            "但该薪资模式关联的历史工资记录会完整保留，不会被删除。"
                 )
             },
             confirmButton = {
@@ -573,7 +573,7 @@ fun SettingsScreen(
                         scope.launch {
                             try {
                                 if (profiles.size <= 1) {
-                                    message = "至少需要保留一个工作档案。"
+                                    message = "至少需要保留一个薪资模式。"
                                     deletingProfile = null
                                     return@launch
                                 }
@@ -584,7 +584,7 @@ fun SettingsScreen(
                                     }
 
                                     if (replacement == null) {
-                                        message = "没有可切换的工作档案，无法删除。"
+                                        message = "没有可切换的薪资模式，无法删除。"
                                         deletingProfile = null
                                         return@launch
                                     }
@@ -594,7 +594,7 @@ fun SettingsScreen(
 
                                 repository.deleteProfile(profile)
 
-                                message = "档案「${profile.name}」已删除，历史工资记录已保留。"
+                                message = "薪资模式「${profile.name}」已删除，历史工资记录已保留。"
                                 deletingProfile = null
                             } catch (e: Exception) {
                                 message = "删除失败：${e.message}"
@@ -720,12 +720,12 @@ private fun ProfileEditorDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    if (profile == null) "新建工作档案" else "编辑工作档案",
+                    if (profile == null) "新建薪资模式" else "编辑薪资模式",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
 
-                ProfileInput("档案名称", name) {
+                ProfileInput("模式名称", name) {
                     name = it
                 }
 
@@ -979,7 +979,7 @@ private fun ProfileEditorDialog(
                         )
 
                         if (name.isBlank()) {
-                            errorMessage = "请输入工作档案名称"
+                            errorMessage = "请输入薪资模式名称"
                             return@Button
                         }
 

@@ -122,7 +122,14 @@ fun SalarySlipExportDialog(
                 year, sorted.first(), year, sorted.last()
             )
         }
-        return "SalaryBook_工资条_${range}.${format.extension}"
+        val company = personalProfile?.company?.trim().orEmpty()
+        val userName = personalProfile?.name?.trim().orEmpty()
+        val prefix = listOf(company, userName)
+            .filter { it.isNotBlank() }
+            .joinToString("_")
+            .ifBlank { activeProfile?.name ?: "工资条" }
+            .replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_")
+        return "${prefix}_工资条_${range}.${format.extension}"
     }
 
     fun handleExport(uri: Uri?) {

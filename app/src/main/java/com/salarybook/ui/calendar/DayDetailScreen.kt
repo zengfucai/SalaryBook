@@ -1,4 +1,4 @@
-package com.salarybook.ui.calendar
+﻿package com.salarybook.ui.calendar
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -183,7 +183,7 @@ fun DayDetailScreen(
                             }
                         } else {
                             Text(
-                                "请先在「我的」中创建工作档案",
+                                "请先在「我的」中创建薪资模式",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }

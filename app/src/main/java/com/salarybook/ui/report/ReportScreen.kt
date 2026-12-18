@@ -129,9 +129,14 @@ fun ReportScreen() {
     }
 
     fun buildExportFileName(format: ExportFormat): String {
-        val safeName = (activeProfile?.name ?: "SalaryBook")
+        val company = personalProfile?.company?.trim().orEmpty()
+        val userName = personalProfile?.name?.trim().orEmpty()
+        val prefix = listOf(company, userName)
+            .filter { it.isNotBlank() }
+            .joinToString("_")
+            .ifBlank { activeProfile?.name ?: "工资报表" }
             .replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_")
-        return "SalaryBook_${safeName}_${startDate}_${endDate}.${format.extension}"
+        return "${prefix}_${startDate}_${endDate}.${format.extension}"
     }
 
     fun handleExport(uri: Uri?, format: ExportFormat) {
@@ -271,7 +276,7 @@ fun ReportScreen() {
         Spacer(Modifier.height(6.dp))
 
         Text(
-            text = activeProfile?.name ?: "暂无工作档案",
+            text = activeProfile?.name ?: "暂无薪资模式",
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -401,15 +406,7 @@ fun ReportScreen() {
                 Spacer(Modifier.height(8.dp))
 
                 Text(
-                    text = "${periodLabel(period, anchorDate)} · $startDate 至 $endDate" +
-                            if (personalProfile != null && fixedMonths > 0) {
-                                "\n个人档案已联动：社保 ${money(totals.socialSecurity)} / 公积金 ${money(totals.housingFund)} / 年金 ${money(totals.annuity)}" +
-                                        "（按有工时记录的 $fixedMonths 个月计入）"
-                            } else if (personalProfile != null) {
-                                "\n当前期间暂无工时记录，个人档案固定项目暂不计入"
-                            } else {
-                                "\n尚未填写个人档案，前往「我的 → 个人档案」填写后自动计入"
-                            },
+                    text = "${periodLabel(period, anchorDate)} · $startDate 至 $endDate",
                     color = Color.White.copy(alpha = 0.7f),
                     fontSize = 12.sp
                 )
@@ -427,6 +424,12 @@ fun ReportScreen() {
 
         Spacer(Modifier.height(12.dp))
 
+        fun showIfPositive(value: Double): Boolean = kotlin.math.abs(value) > 0.0001
+
+        val recordItemCount = listOf(
+            normalPay, overtimePay, pieceAndCommission, bonusAndAllowance, deduction
+        ).count { showIfPositive(it) }
+
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
@@ -438,34 +441,39 @@ fun ReportScreen() {
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(17.dp)
             ) {
-                ReportItem("基本工资", "¥ ${money(normalPay)}")
-                ReportItem("加班工资", "¥ ${money(overtimePay)}")
-                ReportItem("计件及提成", "¥ ${money(pieceAndCommission)}")
-                ReportItem("奖金及补贴", "¥ ${money(bonusAndAllowance)}")
-                ReportItem("工时收入小计", "¥ ${money(recordGrossPay)}")
-                ReportItem("工时扣款", "-¥ ${money(deduction)}")
+                if (showIfPositive(normalPay)) ReportItem("基本工资", "¥ ${money(normalPay)}")
+                if (showIfPositive(overtimePay)) ReportItem("加班工资", "¥ ${money(overtimePay)}")
+                if (showIfPositive(pieceAndCommission)) ReportItem("计件及提成", "¥ ${money(pieceAndCommission)}")
+                if (showIfPositive(bonusAndAllowance)) ReportItem("奖金及补贴", "¥ ${money(bonusAndAllowance)}")
+                if (recordItemCount > 1) ReportItem("工时收入小计", "¥ ${money(recordGrossPay)}")
+                if (showIfPositive(deduction)) ReportItem("工时扣款", "-¥ ${money(deduction)}")
 
-                if (personalProfile != null && fixedMonths > 0) {
+                val hasFixedItems = listOf(
+                    totals.fixedBonus, totals.fixedAllowance,
+                    totals.socialSecurity, totals.housingFund,
+                    totals.annuity, totals.otherFixedDeduction
+                ).any { showIfPositive(it) }
+                if (hasFixedItems) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     Text(
-                        "个人档案固定项目（$fixedMonths 个月）",
+                        "个人档案固定项目",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    ReportItem("固定奖金", "+¥ ${money(totals.fixedBonus)}")
-                    ReportItem("固定补贴", "+¥ ${money(totals.fixedAllowance)}")
-                    ReportItem("社保", "-¥ ${money(totals.socialSecurity)}")
-                    ReportItem("公积金", "-¥ ${money(totals.housingFund)}")
-                    ReportItem("年金", "-¥ ${money(totals.annuity)}")
-                    ReportItem("其他固定扣款", "-¥ ${money(totals.otherFixedDeduction)}")
+                    if (showIfPositive(totals.fixedBonus)) ReportItem("固定奖金", "+¥ ${money(totals.fixedBonus)}")
+                    if (showIfPositive(totals.fixedAllowance)) ReportItem("固定补贴", "+¥ ${money(totals.fixedAllowance)}")
+                    if (showIfPositive(totals.socialSecurity)) ReportItem("社保", "-¥ ${money(totals.socialSecurity)}")
+                    if (showIfPositive(totals.housingFund)) ReportItem("公积金", "-¥ ${money(totals.housingFund)}")
+                    if (showIfPositive(totals.annuity)) ReportItem("年金", "-¥ ${money(totals.annuity)}")
+                    if (showIfPositive(totals.otherFixedDeduction)) ReportItem("其他固定扣款", "-¥ ${money(totals.otherFixedDeduction)}")
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 ReportItem("应发合计", "¥ ${money(grossPay)}")
-                ReportItem("扣款合计", "-¥ ${money(totalDeduction)}")
+                if (showIfPositive(totalDeduction)) ReportItem("扣款合计", "-¥ ${money(totalDeduction)}")
                 ReportItem(
                     "实发合计",
                     "¥ ${money(netPay)}",

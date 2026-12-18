@@ -1,4 +1,4 @@
-package com.salarybook.ui.record
+﻿package com.salarybook.ui.record
 import androidx.compose.foundation.lazy.LazyColumn
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -109,7 +109,7 @@ private fun classifySegmentsForDate(
 /**
  * 模板本地存储
  *
- * 每个工作档案独立保存模板。
+ * 每个薪资模式独立保存模板。
  * 使用 SharedPreferences，不需要修改 Room 数据库。
  */
 private fun loadTemplates(
@@ -289,14 +289,14 @@ fun RecordScreen(
         }
     }
 
-    // 切换工作档案时，加载对应档案的模板
+    // 切换薪资模式时，加载对应档案的模板
     LaunchedEffect(profile?.id) {
         templates = profile?.id?.let {
             loadTemplates(context, it)
         } ?: emptyList()
     }
 
-    // 切换日期或工作档案时，加载当天记录
+    // 切换日期或薪资模式时，加载当天记录
     LaunchedEffect(profile?.id, workDate) {
         val currentProfile = profile ?: return@LaunchedEffect
 
@@ -566,7 +566,7 @@ fun RecordScreen(
             )
         }
 
-        // 工作档案和日期
+        // 薪资模式和日期
         item {
             Card {
                 Column(
@@ -574,7 +574,7 @@ fun RecordScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        "工作档案",
+                        "薪资模式",
                         style = MaterialTheme.typography.titleMedium
                     )
 
@@ -585,11 +585,11 @@ fun RecordScreen(
                         }
                     ) {
                         OutlinedTextField(
-                            value = profile?.name ?: "暂无工作档案",
+                            value = profile?.name ?: "暂无薪资模式",
                             onValueChange = {},
                             readOnly = true,
                             label = {
-                                Text("选择工作档案")
+                                Text("选择薪资模式")
                             },
                             trailingIcon = {
                                 ExposedDropdownMenuDefaults.TrailingIcon(
@@ -831,7 +831,7 @@ fun RecordScreen(
 
                     if (!hasAnyBuiltIn) {
                         Text(
-                            "当前工作档案未启用任何内置工资项目，可在「我的 → 工作档案」中配置。",
+                            "当前薪资模式未启用任何内置工资项目，可在「我的 → 薪资模式」中配置。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1009,7 +1009,7 @@ fun RecordScreen(
                     val currentProfile = profile
 
                     if (currentProfile == null) {
-                        statusMessage = "请先创建工作档案"
+                        statusMessage = "请先创建薪资模式"
                         return@Button
                     }
 

@@ -1,4 +1,4 @@
-package com.salarybook.ui.settings
+﻿package com.salarybook.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,7 +58,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
                 AboutSectionTitle("功能介绍")
                 AboutBody(
                     "SalaryBook 是一款个人工资与工时记账工具，所有数据仅保存在本机：\n" +
-                            "• 工作档案：支持月薪、底薪+加班费、时薪、日薪等工资方案；\n" +
+                            "• 薪资模式：支持月薪、底薪+加班费、时薪、日薪等工资方案；\n" +
                             "• 工资项目：内置项目可启用/停用，自定义收入与扣款项目可增删改查；\n" +
                             "• 记工时：记录每天工作时段，自动区分正常工时与工作日/休息日/节假日加班；\n" +
                             "• 日历：按天查看、编辑、删除和补记工时；\n" +
@@ -70,7 +70,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
 
                 AboutSectionTitle("使用说明")
                 AboutBody(
-                    "1. 先在「我的 → 工作档案」创建档案，按需配置工资项目；\n" +
+                    "1. 先在「我的 → 薪资模式」创建档案，按需配置工资项目；\n" +
                             "2. 在「我的 → 个人档案」填写个人信息和每月固定社保、公积金等项目；\n" +
                             "3. 每天在「记工时」或「日历」中记录工作时段，系统自动计算工资；\n" +
                             "4. 在「工资报表」选择月份/季度/年度查看汇总并导出；\n" +

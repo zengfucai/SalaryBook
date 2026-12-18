@@ -1,14 +1,14 @@
 package com.salarybook.data
 
 object AppInfo {
-    const val VERSION_CODE = 8
-    const val VERSION_NAME = "1.7"
+    const val VERSION_CODE = 9
+    const val VERSION_NAME = "1.8"
     const val DEVELOPER_EMAIL = "zengyu6239@gmail.com"
     const val ALIPAY_ACCOUNT = "19104916239"
 
     val CHANGELOG: List<String> = listOf(
-        "工资报表联动的个人档案固定项目（社保、公积金、年金、固定补贴、固定奖金等）只在有工时记录的月份计入",
-        "季度/年度报表按期间内实际有工时记录的月份数累计固定项目，没有工作记录的月份不再计入",
-        "没有任何工时记录的期间不计算个人档案固定项目"
+        "「工作档案」更名为「薪资模式」，界面文案更直观",
+        "工资报表隐藏开发提示文案；工资构成仅展示实际有金额的项目，零金额项目自动隐藏",
+        "报表与工资条导出文件名改为「公司名_姓名_日期/工资条」，不再以 App 名称开头"
     )
 }
