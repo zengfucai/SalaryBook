@@ -279,9 +279,9 @@ object ReportExporter {
             appendLine("加班费：¥${money(data.totals.overtimePay)}")
             appendLine("绩效及提成：¥${money(data.totals.pieceAndCommission)}")
             appendLine("奖金补贴：¥${money(data.totals.bonusAndAllowance)}")
-            appendLine("工时扣款：-¥${money(data.totals.deduction)}")
+            appendLine("扣款：-¥${money(data.totals.deduction)}")
             if (data.totals.fixedMonths > 0) {
-                appendLine("—— 个人档案固定项目（${data.totals.fixedMonths}个月）——")
+                appendLine("—— 固定项目（${data.totals.fixedMonths}个月）——")
                 appendLine("固定奖金：¥${money(data.totals.fixedBonus)}")
                 appendLine("固定补贴：¥${money(data.totals.fixedAllowance)}")
                 appendLine("社保：-¥${money(data.totals.socialSecurity)}")

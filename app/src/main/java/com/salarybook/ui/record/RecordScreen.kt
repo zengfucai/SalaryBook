@@ -873,23 +873,13 @@ fun RecordScreen(
                         }
                     }
 
-                    if ("nightAllowance" in enabledItems) {
-                        NumberField("夜班补贴", nightAllowance) {
-                            nightAllowance = it
-                        }
-                    }
-
                     if ("deduction" in enabledItems) {
                         NumberField("扣款", deduction) {
                             deduction = it
                         }
                     }
-
-                    if ("paidUnits" in enabledItems) {
-                        NumberField("计薪单位", paidUnits) {
-                            paidUnits = it
-                        }
-                    }
+                    // 说明：「夜班补贴」已由薪资模式中的夜班每小时补贴 × 夜班时长自动计算；
+                    // 「计薪单位」属于高级折算参数，不再作为日常输入项。
                 }
             }
         }

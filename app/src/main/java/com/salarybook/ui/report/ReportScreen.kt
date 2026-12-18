@@ -445,8 +445,8 @@ fun ReportScreen() {
                 if (showIfPositive(overtimePay)) ReportItem("加班工资", "¥ ${money(overtimePay)}")
                 if (showIfPositive(pieceAndCommission)) ReportItem("计件及提成", "¥ ${money(pieceAndCommission)}")
                 if (showIfPositive(bonusAndAllowance)) ReportItem("奖金及补贴", "¥ ${money(bonusAndAllowance)}")
-                if (recordItemCount > 1) ReportItem("工时收入小计", "¥ ${money(recordGrossPay)}")
-                if (showIfPositive(deduction)) ReportItem("工时扣款", "-¥ ${money(deduction)}")
+                if (recordItemCount > 1) ReportItem("收入小计", "¥ ${money(recordGrossPay)}")
+                if (showIfPositive(deduction)) ReportItem("扣款", "-¥ ${money(deduction)}")
 
                 val hasFixedItems = listOf(
                     totals.fixedBonus, totals.fixedAllowance,
@@ -457,7 +457,7 @@ fun ReportScreen() {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     Text(
-                        "个人档案固定项目",
+                        "固定项目",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
