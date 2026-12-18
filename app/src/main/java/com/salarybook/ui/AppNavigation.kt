@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.salarybook.ui.calendar.CalendarScreen
+import com.salarybook.ui.calendar.DayDetailScreen
 import com.salarybook.ui.home.HomeScreen
 import com.salarybook.ui.record.RecordScreen
 import com.salarybook.ui.report.ReportScreen
@@ -45,51 +46,47 @@ fun AppNavigation(
         mutableStateOf(AppPage.HOME)
     }
 
-    // 从日历跳转到记工时页面时携带的请求
-    var recordRequestDate by remember {
+    // 从日历点击某一天后进入独立的单日记录详情页
+    var detailDate by remember {
         mutableStateOf<LocalDate?>(null)
-    }
-    var recordRequestProfileId by remember {
-        mutableStateOf<Long?>(null)
-    }
-    var recordRequestKey by remember {
-        mutableStateOf(0L)
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 8.dp
-            ) {
-                AppPage.entries.forEach { page ->
-                    NavigationBarItem(
-                        selected = currentPage == page,
-                        onClick = {
-                            currentPage = page
-                        },
-                        icon = {
-                            Text(
-                                text = page.symbol,
-                                fontSize = 23.sp,
-                                fontWeight = FontWeight.Bold
+            if (detailDate == null) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 8.dp
+                ) {
+                    AppPage.entries.forEach { page ->
+                        NavigationBarItem(
+                            selected = currentPage == page,
+                            onClick = {
+                                currentPage = page
+                            },
+                            icon = {
+                                Text(
+                                    text = page.symbol,
+                                    fontSize = 23.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = page.title,
+                                    fontSize = 11.sp
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.surfaceVariant,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        },
-                        label = {
-                            Text(
-                                text = page.title,
-                                fontSize = 11.sp
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.surfaceVariant,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    )
+                    }
                 }
             }
         }
@@ -99,38 +96,28 @@ fun AppNavigation(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (currentPage) {
-                AppPage.HOME -> HomeScreen()
-                AppPage.CALENDAR -> CalendarScreen(
-                    onEditRecord = { profileId, date ->
-                        recordRequestProfileId = profileId
-                        recordRequestDate = date
-                        recordRequestKey += 1
-                        currentPage = AppPage.RECORD
-                    },
-                    onAddRecord = { profileId, date ->
-                        recordRequestProfileId = profileId
-                        recordRequestDate = date
-                        recordRequestKey += 1
-                        currentPage = AppPage.RECORD
-                    }
+            val openDate = detailDate
+            if (openDate != null) {
+                DayDetailScreen(
+                    date = openDate,
+                    onBack = { detailDate = null }
                 )
+            } else {
+                when (currentPage) {
+                    AppPage.HOME -> HomeScreen()
+                    AppPage.CALENDAR -> CalendarScreen(
+                        onOpenDay = { date ->
+                            detailDate = date
+                        }
+                    )
 
-                AppPage.RECORD -> RecordScreen(
-                    requestedDate = recordRequestDate,
-                    requestedProfileId = recordRequestProfileId,
-                    requestKey = recordRequestKey,
-                    onRequestHandled = {
-                        recordRequestDate = null
-                        recordRequestProfileId = null
-                    }
-                )
-
-                AppPage.REPORT -> ReportScreen()
-                AppPage.SETTINGS -> SettingsScreen(
-                    darkMode = darkMode,
-                    onDarkModeChange = onDarkModeChange
-                )
+                    AppPage.RECORD -> RecordScreen()
+                    AppPage.REPORT -> ReportScreen()
+                    AppPage.SETTINGS -> SettingsScreen(
+                        darkMode = darkMode,
+                        onDarkModeChange = onDarkModeChange
+                    )
+                }
             }
         }
     }

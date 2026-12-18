@@ -31,11 +31,9 @@ import java.time.format.DateTimeFormatter
 
 @Composable
 fun CalendarScreen(
-    onEditRecord: (Long, LocalDate) -> Unit = { _, _ -> },
-    onAddRecord: (Long, LocalDate) -> Unit = { _, _ -> }
+    onOpenDay: (LocalDate) -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
 
     val repository = remember {
         SalaryRepository(SalaryDatabase.getInstance(context))
@@ -49,27 +47,13 @@ fun CalendarScreen(
     } ?: flowOf(emptyList()))
         .collectAsState(initial = emptyList())
 
-    var deletingRecord by remember {
-        mutableStateOf<WorkRecordEntity?>(null)
-    }
-
     var displayedMonth by remember {
         mutableStateOf(YearMonth.now())
-    }
-
-    var selectedDate by remember {
-        mutableStateOf(LocalDate.now())
     }
 
     val monthRecords = remember(records, displayedMonth) {
         records.filter {
             it.workDate.startsWith(displayedMonth.toString())
-        }
-    }
-
-    val selectedRecord = remember(records, selectedDate) {
-        records.firstOrNull {
-            it.workDate == selectedDate.toString()
         }
     }
 
@@ -254,9 +238,9 @@ fun CalendarScreen(
                                     CalendarDayCell(
                                         date = date,
                                         record = record,
-                                        selected = date == selectedDate,
+                                        selected = false,
                                         onClick = {
-                                            selectedDate = date
+                                            onOpenDay(date)
                                         },
                                         modifier = Modifier.weight(1f)
                                     )
@@ -290,102 +274,7 @@ fun CalendarScreen(
                 }
             }
 
-            Text(
-                "${selectedDate.year}年${selectedDate.monthValue}月${selectedDate.dayOfMonth}日记录",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            if (selectedRecord == null) {
-                Card(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            "这一天还没有工作记录",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        if (activeProfile != null) {
-                            OutlinedButton(
-                                onClick = {
-                                    onAddRecord(activeProfile!!.id, selectedDate)
-                                }
-                            ) {
-                                Text("记录这一天")
-                            }
-                        }
-                    }
-                }
-            } else {
-                RecordDetailCard(selectedRecord)
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            onEditRecord(selectedRecord.profileId, selectedDate)
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("编辑记录")
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            deletingRecord = selectedRecord
-                        },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        )
-                    ) {
-                        Text("删除记录")
-                    }
-                }
             }
-        }
-    }
-
-    deletingRecord?.let { record ->
-        AlertDialog(
-            onDismissRequest = { deletingRecord = null },
-            title = { Text("删除工时记录") },
-            text = {
-                Text("确定删除 ${record.workDate} 的工时记录吗？删除后无法恢复。")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deletingRecord = null
-                        scope.launch {
-                            try {
-                                repository.deleteRecord(record)
-                            } catch (_: Exception) {
-                            }
-                        }
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
-                ) {
-                    Text("确认删除")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deletingRecord = null }) {
-                    Text("取消")
-                }
-            }
-        )
     }
 }
 
@@ -441,7 +330,7 @@ private fun CalendarDayCell(
 }
 
 @Composable
-private fun RecordDetailCard(record: WorkRecordEntity) {
+internal fun RecordDetailCard(record: WorkRecordEntity) {
     val segments = remember(record.workSegmentsJson) {
         WorkSegmentJson.decode(record.workSegmentsJson)
     }
@@ -533,7 +422,7 @@ private fun RecordDetailCard(record: WorkRecordEntity) {
 }
 
 @Composable
-private fun SegmentDetailRow(
+internal fun SegmentDetailRow(
     index: Int,
     segment: WorkSegment
 ) {
@@ -595,7 +484,7 @@ private fun MonthStatistic(
 }
 
 @Composable
-private fun DetailRow(
+internal fun DetailRow(
     label: String,
     value: String,
     strong: Boolean = false
@@ -616,7 +505,7 @@ private fun DetailRow(
     }
 }
 
-private fun recordTotalMinutes(record: WorkRecordEntity): Int {
+internal fun recordTotalMinutes(record: WorkRecordEntity): Int {
     val segments = WorkSegmentJson.decode(record.workSegmentsJson)
 
     return if (segments.isNotEmpty()) {
@@ -626,7 +515,7 @@ private fun recordTotalMinutes(record: WorkRecordEntity): Int {
     }
 }
 
-private fun formatTime(millis: Long): String {
+internal fun formatTime(millis: Long): String {
     return try {
         java.time.Instant.ofEpochMilli(millis)
             .atZone(java.time.ZoneId.systemDefault())
@@ -637,15 +526,15 @@ private fun formatTime(millis: Long): String {
     }
 }
 
-private fun formatHours(minutes: Int): String {
+internal fun formatHours(minutes: Int): String {
     return "%.2fh".format(minutes / 60.0)
 }
 
-private fun money(value: Double): String {
+internal fun money(value: Double): String {
     return if (value < 0) "-¥%.2f".format(-value) else "¥%.2f".format(value)
 }
 
-private fun moneyShort(value: Double): String {
+internal fun moneyShort(value: Double): String {
     return if (value >= 10000) {
         "¥%.1f万".format(value / 10000)
     } else {

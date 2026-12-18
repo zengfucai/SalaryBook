@@ -185,7 +185,8 @@ fun RecordScreen(
     requestedDate: LocalDate? = null,
     requestedProfileId: Long? = null,
     requestKey: Long = 0L,
-    onRequestHandled: () -> Unit = {}
+    onRequestHandled: () -> Unit = {},
+    onRecordSaved: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1158,6 +1159,7 @@ fun RecordScreen(
 
                             existingRecord = record
                             statusMessage = "保存成功"
+                            onRecordSaved()
 
                         } catch (e: Exception) {
                             statusMessage = "保存失败：${e.message}"
