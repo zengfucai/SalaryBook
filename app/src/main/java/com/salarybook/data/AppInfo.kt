@@ -1,14 +1,14 @@
 package com.salarybook.data
 
 object AppInfo {
-    const val VERSION_CODE = 5
-    const val VERSION_NAME = "1.4"
+    const val VERSION_CODE = 6
+    const val VERSION_NAME = "1.5"
     const val DEVELOPER_EMAIL = "zengyu6239@gmail.com"
     const val ALIPAY_ACCOUNT = "19104916239"
 
     val CHANGELOG: List<String> = listOf(
-        "工资日历页不再直接展示当天记录明细",
-        "点击日历中的任意一天，进入独立的「单日记录详情」页面",
-        "详情页可查看工作时段、工时统计和工资明细，并支持新增、编辑、删除当天工时记录"
+        "「工作时段管理」新增复制功能：工作时段卡片右侧可直接复制已有时段",
+        "新建或编辑工作时段时可一键粘贴已复制的时段，再按需修改少量时间或加班设置",
+        "时段名称留空时自动填充为“原名称 副本”"
     )
 }

@@ -1243,6 +1243,8 @@ private fun WorkPeriodManagerDialog(
     var draftName by remember { mutableStateOf("") }
     var draftSegments by remember { mutableStateOf(listOf<WorkSegment>()) }
     var errorMessage by remember { mutableStateOf("") }
+    var copiedName by remember { mutableStateOf<String?>(null) }
+    var copiedSegments by remember { mutableStateOf<List<WorkSegment>?>(null) }
 
     fun startCreate() {
         editingId = NEW_TEMPLATE_ID
@@ -1295,10 +1297,33 @@ private fun WorkPeriodManagerDialog(
 
                 if (!editing) {
                     Text(
-                        "点击任意工作时段卡片即可选用；右侧可编辑或删除。",
+                        "点击任意工作时段卡片即可选用；右侧可复制、编辑或删除。复制后可在新建或编辑时粘贴，再修改少量时间即可。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    copiedSegments?.let { copied ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "已复制：${copiedName ?: "未命名"}（${copied.size} 个时段）",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
 
                     if (templates.isEmpty()) {
                         Text(
@@ -1341,6 +1366,16 @@ private fun WorkPeriodManagerDialog(
                                     horizontalArrangement = Arrangement.End,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    TextButton(
+                                        onClick = {
+                                            copiedName = template.name
+                                            copiedSegments = template.segments.map {
+                                                it.copy(id = UUID.randomUUID().toString())
+                                            }
+                                        }
+                                    ) {
+                                        Text("复制")
+                                    }
                                     TextButton(onClick = { startEdit(template) }) {
                                         Text("编辑")
                                     }
@@ -1387,6 +1422,23 @@ private fun WorkPeriodManagerDialog(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
                     )
+
+                    copiedSegments?.let { copied ->
+                        OutlinedButton(
+                            onClick = {
+                                draftSegments = copied.map {
+                                    it.copy(id = UUID.randomUUID().toString())
+                                }
+                                if (draftName.isBlank()) {
+                                    draftName = (copiedName ?: "工作时段") + " 副本"
+                                }
+                                errorMessage = ""
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("粘贴已复制的时段（${copiedName ?: "未命名"}）")
+                        }
+                    }
 
                     draftSegments.forEachIndexed { index, segment ->
                         WorkSegmentEditor(
