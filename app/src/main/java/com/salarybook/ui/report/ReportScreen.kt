@@ -1,4 +1,4 @@
-package com.salarybook.ui.report
+﻿package com.salarybook.ui.report
 
 import android.content.Intent
 import android.net.Uri
@@ -932,7 +932,6 @@ private fun ReportPreviewDialog(
     val t = data.totals
     val incomeItems = ReportExporter.incomeBreakdown(data)
     val deductionItems = ReportExporter.deductionBreakdown(data)
-    val pairCount = maxOf(incomeItems.size, deductionItems.size)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1006,51 +1005,118 @@ private fun ReportPreviewDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(Modifier.padding(10.dp)) {
-                            Row(Modifier.fillMaxWidth()) {
-                                PreviewHeaderCell("收入项目", Modifier.weight(1f))
-                                PreviewHeaderCell("金额（元）", Modifier.weight(1f), TextAlign.End)
-                                PreviewHeaderCell("扣款项目", Modifier.weight(1f))
-                                PreviewHeaderCell("金额（元）", Modifier.weight(1f), TextAlign.End)
-                            }
-                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                            repeat(pairCount) { index ->
-                                val income = incomeItems.getOrNull(index)
-                                val deduct = deductionItems.getOrNull(index)
-                                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                                    PreviewCell(income?.first ?: "", Modifier.weight(1f))
-                                    PreviewCell(
-                                        income?.let { "¥${money(it.second)}" } ?: "",
-                                        Modifier.weight(1f), TextAlign.End
-                                    )
-                                    PreviewCell(deduct?.first ?: "", Modifier.weight(1f))
-                                    PreviewCell(
-                                        deduct?.let { "¥${money(it.second)}" } ?: "",
-                                        Modifier.weight(1f), TextAlign.End
-                                    )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                // 收入列
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        PreviewHeaderCell("收入项目", Modifier.weight(1f))
+                                        PreviewHeaderCell(
+                                            "金额（元）",
+                                            Modifier.width(78.dp),
+                                            TextAlign.End
+                                        )
+                                    }
+                                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                    incomeItems.forEach { (label, amount) ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 3.dp)
+                                        ) {
+                                            PreviewCell(label, Modifier.weight(1f))
+                                            PreviewCell(
+                                                "¥${money(amount)}",
+                                                Modifier.width(78.dp),
+                                                TextAlign.End
+                                            )
+                                        }
+                                    }
+                                    if (incomeItems.isEmpty()) {
+                                        Spacer(Modifier.height(24.dp))
+                                    }
+                                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        PreviewCell(
+                                            "应发合计",
+                                            Modifier.weight(1f),
+                                            bold = true
+                                        )
+                                        PreviewCell(
+                                            "¥${money(t.grossPay)}",
+                                            Modifier.width(78.dp),
+                                            TextAlign.End,
+                                            bold = true
+                                        )
+                                    }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .heightIn(min = 150.dp)
+                                        .background(MaterialTheme.colorScheme.outlineVariant)
+                                )
+
+                                // 扣款列
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        PreviewHeaderCell("扣款项目", Modifier.weight(1f))
+                                        PreviewHeaderCell(
+                                            "金额（元）",
+                                            Modifier.width(78.dp),
+                                            TextAlign.End
+                                        )
+                                    }
+                                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                    deductionItems.forEach { (label, amount) ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 3.dp)
+                                        ) {
+                                            PreviewCell(label, Modifier.weight(1f))
+                                            PreviewCell(
+                                                "¥${money(amount)}",
+                                                Modifier.width(78.dp),
+                                                TextAlign.End
+                                            )
+                                        }
+                                    }
+                                    if (deductionItems.isEmpty()) {
+                                        Spacer(Modifier.height(24.dp))
+                                    }
+                                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        PreviewCell(
+                                            "扣款合计",
+                                            Modifier.weight(1f),
+                                            bold = true
+                                        )
+                                        PreviewCell(
+                                            "¥${money(t.deduction + t.fixedDeductionTotal)}",
+                                            Modifier.width(78.dp),
+                                            TextAlign.End,
+                                            bold = true
+                                        )
+                                    }
                                 }
                             }
-                            HorizontalDivider(Modifier.padding(vertical = 5.dp))
-                            Row(Modifier.fillMaxWidth()) {
-                                PreviewCell(
-                                    "应发合计",
-                                    Modifier.weight(1f),
-                                    bold = true
-                                )
-                                PreviewCell(
-                                    "¥${money(t.grossPay)}",
-                                    Modifier.weight(1f), TextAlign.End, bold = true
-                                )
-                                PreviewCell(
-                                    "扣款合计",
-                                    Modifier.weight(1f),
-                                    bold = true
-                                )
-                                PreviewCell(
-                                    "¥${money(t.deduction + t.fixedDeductionTotal)}",
-                                    Modifier.weight(1f), TextAlign.End, bold = true
-                                )
-                            }
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(8.dp))
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1202,3 +1268,4 @@ private fun PreviewCell(
         maxLines = 2
     )
 }
+

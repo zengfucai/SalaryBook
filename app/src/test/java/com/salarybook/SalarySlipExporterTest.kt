@@ -103,6 +103,35 @@ class SalarySlipExporterTest {
     }
 
     @Test
+    fun buildMonthlySlips_includesCustomFixedItems() {
+        val customPersonal = personal.copy(
+            customIncomeJson = "高温补贴|50",
+            customDeductionJson = "工服费|120"
+        )
+        val slips = SalarySlipExporter.buildMonthlySlips(
+            profileName = "默认档案",
+            personalProfile = customPersonal,
+            months = listOf(YearMonth.of(2026, 1)),
+            records = records
+        )
+        val jan = slips.single()
+        assertTrue(jan.extraIncomeItems.any { it.first == "高温补贴" && it.second == 50.0 })
+        assertTrue(jan.extraDeductionItems.any { it.first == "工服费" && it.second == 120.0 })
+        // 其他收入含自定义收入 50；其他扣款含记录扣款 40 + 固定其他扣款 10 + 自定义扣款 120
+        assertEquals(110.0, jan.otherIncome, 0.001)
+        assertEquals(170.0, jan.otherDeduction, 0.001)
+        assertEquals(jan.grossPay - jan.totalDeduction, jan.netPay, 0.001)
+
+        val csv = String(SalarySlipExporter.buildCsv(slips), Charsets.UTF_8)
+        assertTrue(csv.contains("工服费"))
+        assertTrue(csv.contains("高温补贴"))
+
+        val docx = zipEntries(SalarySlipExporter.buildDocx(slips))["word/document.xml"]!!
+        assertTrue(docx.contains("工服费"))
+        assertTrue(docx.contains("120.00"))
+    }
+
+    @Test
     fun buildCsv_hasBomAndChineseHeaders() {
         val slips = SalarySlipExporter.buildMonthlySlips(
             "默认档案", personal, listOf(YearMonth.of(2026, 1)), records
