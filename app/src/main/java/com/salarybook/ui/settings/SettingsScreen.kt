@@ -922,7 +922,8 @@ private fun ProfileEditorDialog(
                 customIncomeNames = customIncomeList,
                 onCustomIncomeNamesChange = { customIncomeList = it },
                 customDeductionNames = customDeductionList,
-                onCustomDeductionNamesChange = { customDeductionList = it }
+                onCustomDeductionNamesChange = { customDeductionList = it },
+                salaryType = salaryType
             )
 
             if (errorMessage.isNotBlank()) {

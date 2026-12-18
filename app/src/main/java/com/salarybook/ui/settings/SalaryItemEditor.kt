@@ -35,7 +35,8 @@ fun SalaryItemEditor(
     customIncomeNames: List<String>,
     onCustomIncomeNamesChange: (List<String>) -> Unit,
     customDeductionNames: List<String>,
-    onCustomDeductionNamesChange: (List<String>) -> Unit
+    onCustomDeductionNamesChange: (List<String>) -> Unit,
+    salaryType: String = ""
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
@@ -45,11 +46,18 @@ fun SalaryItemEditor(
         )
 
         Text(
-            "内置工资项目可在这里统一启用或停用；自定义收入、扣款项目可自由增删改。" +
-                    "记工时页面会按这里的配置显示对应输入项。",
+            "只需开启你这个岗位实际会发/会扣的项目，记工时页面会按这里的配置显示对应输入项。",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        if (salaryType.isNotBlank()) {
+            Text(
+                SalaryItemConfig.recommendationFor(salaryType),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
 
         Text(
             "内置项目",
@@ -63,11 +71,23 @@ fun SalaryItemEditor(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    item.label,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(start = 4.dp)
-                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 4.dp, end = 8.dp)
+                ) {
+                    Text(
+                        item.label,
+                        fontSize = 14.sp
+                    )
+                    if (item.description.isNotBlank()) {
+                        Text(
+                            item.description,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Switch(
                     checked = item.key in enabledKeys,
                     onCheckedChange = { checked ->

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.SalaryDatabase
@@ -242,10 +244,14 @@ fun SalarySlipExportDialog(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 14.dp)
                 .heightIn(max = 720.dp),
             shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(
@@ -256,7 +262,7 @@ fun SalarySlipExportDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
@@ -266,8 +272,7 @@ fun SalarySlipExportDialog(
                 )
 
                 Text(
-                    "按纸质「工资明细单」样式导出，可选择任意月份批量导出，也可一键选择整个季度或全年。" +
-                            "工资条会自动带入个人档案中的社保、公积金、年金等扣款信息。",
+                    "按纸质「工资明细单」样式导出，工资条会自动带入个人档案中的社保、公积金、年金等扣款信息。",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -291,7 +296,7 @@ fun SalarySlipExportDialog(
                             "$year 年",
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp,
-                            modifier = Modifier.padding(horizontal = 8.dp)
+                            modifier = Modifier.padding(horizontal = 4.dp)
                         )
                         TextButton(onClick = { year += 1; selectedMonths = emptySet() }) {
                             Text("▶")
@@ -299,53 +304,75 @@ fun SalarySlipExportDialog(
                     }
                 }
 
-                // 月份多选
+                // 月份多选：4 列等宽，12 个月形成整齐的 3 行
                 Text(
                     "选择月份（可多选）",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    (1..12).forEach { month ->
-                        FilterChip(
-                            selected = month in selectedMonths,
-                            onClick = {
-                                selectedMonths = if (month in selectedMonths) {
-                                    selectedMonths - month
-                                } else {
-                                    selectedMonths + month
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (1..12).chunked(4).forEach { rowMonths ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowMonths.forEach { month ->
+                                val selected = month in selectedMonths
+                                val onClick = {
+                                    selectedMonths = if (selected) {
+                                        selectedMonths - month
+                                    } else {
+                                        selectedMonths + month
+                                    }
                                 }
-                            },
-                            label = { Text("${month}月") }
-                        )
+                                val padding = PaddingValues(vertical = 8.dp)
+                                if (selected) {
+                                    Button(
+                                        onClick = onClick,
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = padding
+                                    ) {
+                                        Text("${month}月")
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = onClick,
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = padding
+                                    ) {
+                                        Text("${month}月")
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
-                // 快捷选择
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    OutlinedButton(onClick = { selectedMonths = (1..12).toSet() }) {
-                        Text("全年")
-                    }
-                    OutlinedButton(onClick = { selectedMonths = setOf(1, 2, 3) }) {
-                        Text("一季度")
-                    }
-                    OutlinedButton(onClick = { selectedMonths = setOf(4, 5, 6) }) {
-                        Text("二季度")
-                    }
-                    OutlinedButton(onClick = { selectedMonths = setOf(7, 8, 9) }) {
-                        Text("三季度")
-                    }
-                    OutlinedButton(onClick = { selectedMonths = setOf(10, 11, 12) }) {
-                        Text("四季度")
-                    }
-                    TextButton(onClick = { selectedMonths = emptySet() }) {
-                        Text("清空")
+                // 快捷选择：3 列等宽
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val quickActions = listOf(
+                        "全年" to (1..12).toSet(),
+                        "一季度" to setOf(1, 2, 3),
+                        "二季度" to setOf(4, 5, 6),
+                        "三季度" to setOf(7, 8, 9),
+                        "四季度" to setOf(10, 11, 12),
+                        "清空" to emptySet()
+                    )
+                    quickActions.chunked(3).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowItems.forEach { (label, months) ->
+                                OutlinedButton(
+                                    onClick = { selectedMonths = months },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(vertical = 6.dp)
+                                ) {
+                                    Text(label, fontSize = 13.sp)
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -358,23 +385,37 @@ fun SalarySlipExportDialog(
                     color = MaterialTheme.colorScheme.primary
                 )
 
-                // 格式选择
+                // 格式选择：2 列等宽，窄屏也不会挤压
                 Text(
                     "导出格式",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SlipFormat.entries.forEach { item ->
-                        FilterChip(
-                            selected = format == item,
-                            onClick = { format = item },
-                            label = { Text(item.label) },
-                            modifier = Modifier.weight(1f)
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SlipFormat.entries.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowItems.forEach { item ->
+                                val selected = format == item
+                                if (selected) {
+                                    Button(
+                                        onClick = { format = item },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(item.label)
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = { format = item },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(item.label)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 

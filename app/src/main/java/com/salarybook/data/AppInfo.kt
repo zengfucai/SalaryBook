@@ -1,14 +1,15 @@
 package com.salarybook.data
 
 object AppInfo {
-    const val VERSION_CODE = 9
-    const val VERSION_NAME = "1.8"
+    const val VERSION_CODE = 10
+    const val VERSION_NAME = "1.9"
     const val DEVELOPER_EMAIL = "zengyu6239@gmail.com"
     const val ALIPAY_ACCOUNT = "19104916239"
 
     val CHANGELOG: List<String> = listOf(
-        "「工作档案」更名为「薪资模式」，界面文案更直观",
-        "工资报表隐藏开发提示文案；工资构成仅展示实际有金额的项目，零金额项目自动隐藏",
-        "报表与工资条导出文件名改为「公司名_姓名_日期/工资条」，不再以 App 名称开头"
+        "精简工资项目配置：移除「计薪单位」「手动夜班补贴」等重复或过于专业的项目，保留奖金、补贴、夜班时长、扣款、计件数量、提成基数、直接提成",
+        "工资项目配置新增每项用途说明，并按当前薪资模式给出推荐开启项",
+        "优化「导出工资条」弹窗 UI：月份改为 4 列对称选择、快捷选择 3 列对齐、导出格式 2 列等宽，窄屏也整齐不挤压",
+        "报表导出的列名、标题和抬头更贴近现实工资单格式（包含公司、姓名、岗位）"
     )
 }

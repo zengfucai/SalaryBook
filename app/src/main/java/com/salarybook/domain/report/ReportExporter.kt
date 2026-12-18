@@ -1,4 +1,4 @@
-package com.salarybook.domain.report
+﻿package com.salarybook.domain.report
 
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -268,15 +268,17 @@ object ReportExporter {
                 data.totals.holidayOvertimeMinutes
 
         return buildString {
-            appendLine("【SalaryBook 工资报表】")
-            appendLine("档案：${data.profileName}")
-            appendLine("期间：${data.startDate} 至 ${data.endDate}")
+            appendLine("【工资报表】")
+            appendLine("薪资模式：${data.profileName}")
+            val party = partyInfo(data)
+            if (party.isNotBlank()) appendLine(party)
+            appendLine("统计期间：${data.startDate} 至 ${data.endDate}")
             appendLine("工作天数：${data.rows.size} 天")
             appendLine("总工时：${hours(totalMinutes)} 小时")
             appendLine("基本工资：¥${money(data.totals.normalPay)}")
-            appendLine("加班工资：¥${money(data.totals.overtimePay)}")
-            appendLine("计件及提成：¥${money(data.totals.pieceAndCommission)}")
-            appendLine("奖金及补贴：¥${money(data.totals.bonusAndAllowance)}")
+            appendLine("加班费：¥${money(data.totals.overtimePay)}")
+            appendLine("绩效及提成：¥${money(data.totals.pieceAndCommission)}")
+            appendLine("奖金补贴：¥${money(data.totals.bonusAndAllowance)}")
             appendLine("工时扣款：-¥${money(data.totals.deduction)}")
             if (data.totals.fixedMonths > 0) {
                 appendLine("—— 个人档案固定项目（${data.totals.fixedMonths}个月）——")
@@ -299,8 +301,8 @@ object ReportExporter {
         val header = listOf(
             "日期", "星期",
             "正常工时(小时)", "平时加班(小时)", "休息日加班(小时)", "节假日加班(小时)",
-            "基本工资", "加班工资", "计件及提成", "奖金及补贴", "扣款",
-            "应得工资", "备注"
+            "基本工资", "加班费", "绩效及提成", "奖金补贴", "扣款",
+            "实发工资", "备注"
         )
 
         val builder = StringBuilder()
@@ -361,8 +363,8 @@ object ReportExporter {
         val headers = listOf(
             "日期", "星期",
             "正常工时(小时)", "平时加班(小时)", "休息日加班(小时)", "节假日加班(小时)",
-            "基本工资", "加班工资", "计件及提成", "奖金及补贴", "扣款",
-            "应得工资", "备注"
+            "基本工资", "加班费", "绩效及提成", "奖金补贴", "扣款",
+            "实发工资", "备注"
         )
 
         val sheet = StringBuilder()
@@ -377,7 +379,10 @@ object ReportExporter {
 
         var rowIndex = 1
         sheet.append(stringRow(rowIndex++, "SalaryBook 工资报表", style = 1))
-        sheet.append(stringRow(rowIndex++, "档案：${data.profileName}"))
+        sheet.append(stringRow(rowIndex++, "薪资模式：${data.profileName}"))
+        if (partyInfo(data).isNotBlank()) {
+            sheet.append(stringRow(rowIndex++, partyInfo(data)))
+        }
         sheet.append(
             stringRow(
                 rowIndex++,
@@ -520,13 +525,16 @@ object ReportExporter {
     fun buildDocx(data: ReportExportData): ByteArray {
         val headers = listOf(
             "日期", "星期", "正常工时", "加班工时",
-            "基本工资", "加班工资", "计件及提成", "奖金及补贴", "扣款", "应得工资", "备注"
+            "基本工资", "加班费", "绩效及提成", "奖金补贴", "扣款", "实发工资", "备注"
         )
 
         val body = StringBuilder()
 
-        body.append(paragraph("SalaryBook 工资报表", bold = true, sizeHalfPt = 32))
-        body.append(paragraph("档案：${data.profileName}"))
+        body.append(paragraph("工资报表", bold = true, sizeHalfPt = 32))
+        body.append(paragraph("薪资模式：${data.profileName}"))
+        if (partyInfo(data).isNotBlank()) {
+            body.append(paragraph(partyInfo(data)))
+        }
         body.append(paragraph("统计期间：${data.startDate} 至 ${data.endDate}"))
 
         body.append("<w:tbl>")
@@ -690,8 +698,8 @@ object ReportExporter {
 
         val headers = listOf(
             "日期", "星期", "正常工时", "加班工时",
-            "基本工资", "加班工资", "计件提成", "奖金补贴",
-            "扣款", "应得工资", "备注"
+            "基本工资", "加班费", "绩效提成", "奖金补贴",
+            "扣款", "实发工资", "备注"
         )
         val widths = listOf(62f, 34f, 48f, 48f, 56f, 56f, 56f, 56f, 54f, 60f, 200f)
 
@@ -712,10 +720,13 @@ object ReportExporter {
             var y = margin + 18f
 
             if (first) {
-                canvas.drawText("SalaryBook 工资报表 ${
-                    data.profileName
-                }", margin, y, titlePaint)
+                canvas.drawText("工资报表", margin, y, titlePaint)
                 y += 18f
+                val party = partyInfo(data)
+                if (party.isNotBlank()) {
+                    canvas.drawText(party, margin, y, textPaint)
+                    y += 14f
+                }
                 canvas.drawText(
                     "统计期间：${data.startDate} 至 ${data.endDate}",
                     margin, y, textPaint
@@ -848,6 +859,14 @@ object ReportExporter {
             }
         }
         return output.toByteArray()
+    }
+
+    private fun partyInfo(data: ReportExportData): String {
+        return listOf(
+            data.company.takeIf { it.isNotBlank() }?.let { "公司：$it" },
+            data.personalName.takeIf { it.isNotBlank() }?.let { "姓名：$it" },
+            data.jobTitle.takeIf { it.isNotBlank() }?.let { "岗位：$it" }
+        ).filterNotNull().joinToString("    ")
     }
 
     private fun csvCell(value: String): String {

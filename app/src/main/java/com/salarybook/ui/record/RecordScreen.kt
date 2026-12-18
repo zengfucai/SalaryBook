@@ -850,7 +850,7 @@ fun RecordScreen(
                     }
 
                     if ("commissionPay" in enabledItems) {
-                        NumberField("手动提成", commissionPay) {
+                        NumberField("直接提成", commissionPay) {
                             commissionPay = it
                         }
                     }
@@ -868,7 +868,7 @@ fun RecordScreen(
                     }
 
                     if ("nightHours" in enabledItems) {
-                        NumberField("夜班时长", nightHours) {
+                        NumberField("夜班时长（小时）", nightHours) {
                             nightHours = it
                         }
                     }
