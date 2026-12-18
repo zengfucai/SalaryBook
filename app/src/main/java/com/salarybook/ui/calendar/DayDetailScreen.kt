@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.local.WorkRecordEntity
-import com.salarybook.domain.salary.BaseSalaryAdjuster
 import com.salarybook.ui.record.RecordScreen
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -84,10 +83,8 @@ fun DayDetailScreen(
     val isRestDay = date in restDateSet
 
     val rawRecord = records.firstOrNull { it.workDate == date.toString() }
-    val record = remember(records, restDateSet) {
-        BaseSalaryAdjuster.adjustAll(records, restDays = restDateSet)
-            .firstOrNull { it.workDate == date.toString() }
-    } ?: rawRecord
+    // 单日详情展示当天实际工资，不把整月底薪重算结果摊到某一天
+    val record = rawRecord
 
     var editing by remember(date) { mutableStateOf(false) }
     var editorKey by remember(date) { mutableStateOf(0L) }

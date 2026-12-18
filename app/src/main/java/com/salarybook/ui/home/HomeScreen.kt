@@ -19,7 +19,6 @@ import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.local.WorkRecordEntity
 import com.salarybook.domain.report.ReportExporter
-import com.salarybook.domain.salary.BaseSalaryAdjuster
 import com.salarybook.domain.salary.salaryTypeName
 import java.time.LocalDate
 import java.time.YearMonth
@@ -81,9 +80,8 @@ fun HomeScreen() {
     val normalPay = monthReport.totals.normalPay
     val overtimePay = monthReport.totals.overtimePay
 
-    val displayRecords = remember(records, restDateSet) {
-        BaseSalaryAdjuster.adjustAll(records, restDays = restDateSet)
-    }
+    // 最近记录展示单日实际工资；月度底薪缺勤重算只在月度汇总中体现
+    val displayRecords = records
 
     val workDays = monthRecords.size
 

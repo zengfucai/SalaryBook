@@ -25,7 +25,6 @@ import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.WorkRecordEntity
 import com.salarybook.domain.report.ReportExporter
-import com.salarybook.domain.salary.BaseSalaryAdjuster
 import com.salarybook.domain.salary.WorkSegment
 import com.salarybook.domain.salary.WorkSegmentJson
 import kotlinx.coroutines.flow.flowOf
@@ -86,9 +85,8 @@ fun CalendarScreen(
         )
     }
     val totalPay = monthReport.totals.netPay
-    val displayMonthRecords = remember(monthRecords, restDateSet) {
-        BaseSalaryAdjuster.adjustAll(monthRecords, restDays = restDateSet)
-    }
+    // 单日格子只展示当天实际底薪与加班费；底薪缺勤重算只用于月度汇总
+    val displayMonthRecords = monthRecords
     val workDays = monthRecords.map { it.workDate }.distinct().size
 
     val totalMinutes = monthRecords.sumOf {

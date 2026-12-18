@@ -97,6 +97,30 @@ class BaseSalaryAdjusterTest {
     }
 
     @Test
+    fun dailyBaseDisplay_notInflatedByMonthlyAdjustment() {
+        val records = listOf(
+            record(1, "2026-12-16", overtimePay = 61.55).copy(normalMinutes = 480, overtimeMinutes = 180),
+            record(2, "2026-12-17", overtimePay = 82.07).copy(normalMinutes = 480, overtimeMinutes = 240),
+            record(3, "2026-12-18", overtimePay = 61.55).copy(normalMinutes = 480, overtimeMinutes = 180)
+        )
+
+        // 单日记录保持当天底薪 109.43 + 当天加班费，不因当月缺勤被摊高
+        assertEquals(170.98, records[0].totalPay, 0.001)
+        assertEquals(191.50, records[1].totalPay, 0.001)
+        assertEquals(170.98, records[2].totalPay, 0.001)
+
+        // 月度汇总仍按底薪缺勤规则得到 1176.27
+        val data = ReportExporter.buildData(
+            profileName = "底薪 + 加班费",
+            startDate = LocalDate.of(2026, 12, 1),
+            endDate = LocalDate.of(2026, 12, 31),
+            records = records,
+            today = LocalDate.of(2026, 12, 18)
+        )
+        assertEquals(1176.27, data.totals.normalPay, 0.001)
+    }
+
+    @Test
     fun currentMonth_fullElapsedAttendance_paysFullBaseBeforeMonthEnds() {
         val today = LocalDate.of(2026, 12, 18)
         val elapsed = (1..17).map { LocalDate.of(2026, 12, it) }
