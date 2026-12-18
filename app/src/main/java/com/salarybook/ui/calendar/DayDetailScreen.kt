@@ -22,7 +22,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.CardDefaults
+
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -173,10 +173,7 @@ fun DayDetailScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isRestDay) Color(0xFFFFE9D0) else MaterialTheme.colorScheme.surface
-                )
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
@@ -187,7 +184,7 @@ fun DayDetailScreen(
                     Text(
                         if (isRestDay) "这一天已标记为休息日" else "手动休息日",
                         fontWeight = FontWeight.Bold,
-                        color = if (isRestDay) Color(0xFFB45309) else MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         if (isRestDay) {
@@ -198,18 +195,32 @@ fun DayDetailScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                try {
-                                    repository.setRestDay(date.toString(), !isRestDay)
-                                } catch (_: Exception) {
-                                }
+                    val toggleRestDay: () -> Unit = {
+                        scope.launch {
+                            try {
+                                repository.setRestDay(date.toString(), !isRestDay)
+                            } catch (_: Exception) {
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (isRestDay) "取消休息日标记" else "标记为休息日")
+                        }
+                    }
+                    if (isRestDay) {
+                        Button(
+                            onClick = toggleRestDay,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFE67E22),
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Text("取消休息日标记", fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = toggleRestDay,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("标记为休息日")
+                        }
                     }
                 }
             }
