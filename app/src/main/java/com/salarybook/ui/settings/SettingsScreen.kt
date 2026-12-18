@@ -24,6 +24,7 @@ import androidx.compose.ui.window.Dialog
 import com.salarybook.data.AppInfo
 import com.salarybook.data.BackupManager
 import com.salarybook.data.SalaryRepository
+import com.salarybook.data.local.PersonalFixedItemCodec
 import com.salarybook.data.local.PersonalProfileEntity
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.local.WorkProfileEntity
@@ -292,10 +293,14 @@ fun SettingsScreen(
             val info = personalProfile
             if (info == null || (info.name.isBlank() && info.company.isBlank() &&
                         info.jobTitle.isBlank() && info.socialSecurity == 0.0 &&
-                        info.housingFund == 0.0 && info.annuity == 0.0)
+                        info.housingFund == 0.0 && info.annuity == 0.0 &&
+                        info.otherDeduction == 0.0 && info.fixedAllowance == 0.0 &&
+                        info.fixedBonus == 0.0 &&
+                        PersonalFixedItemCodec.decode(info.customIncomeJson).isEmpty() &&
+                        PersonalFixedItemCodec.decode(info.customDeductionJson).isEmpty())
             ) {
                 Text(
-                    "记录姓名、工作岗位、公司名称，以及每月固定社保、公积金、年金、补贴、奖金等，导出工资条时会自动使用。",
+                    "记录姓名、工作岗位、公司名称，以及每月固定社保、公积金、年金、补贴、奖金、自定义项目等，导出工资条和工资报表时会自动使用。",
                     color = SettingsSecondary,
                     fontSize = 13.sp
                 )
@@ -323,16 +328,27 @@ fun SettingsScreen(
 
                 Spacer(Modifier.height(4.dp))
 
-                Text(
-                    String.format(
-                        java.util.Locale.CHINA,
-                        "每月社保 %.2f · 公积金 %.2f · 年金 %.2f · 其他扣款 %.2f · 固定补贴 %.2f · 固定奖金 %.2f",
-                        info.socialSecurity, info.housingFund, info.annuity,
-                        info.otherDeduction, info.fixedAllowance, info.fixedBonus
-                    ),
-                    color = SettingsSecondary,
-                    fontSize = 12.sp
-                )
+                val fixedParts = buildList {
+                    if (info.socialSecurity != 0.0) add("社保 %.2f".format(info.socialSecurity))
+                    if (info.housingFund != 0.0) add("公积金 %.2f".format(info.housingFund))
+                    if (info.annuity != 0.0) add("年金 %.2f".format(info.annuity))
+                    if (info.otherDeduction != 0.0) add("其他扣款 %.2f".format(info.otherDeduction))
+                    if (info.fixedAllowance != 0.0) add("固定补贴 %.2f".format(info.fixedAllowance))
+                    if (info.fixedBonus != 0.0) add("固定奖金 %.2f".format(info.fixedBonus))
+                    PersonalFixedItemCodec.decode(info.customIncomeJson).forEach {
+                        add("${it.name} +%.2f".format(it.amount))
+                    }
+                    PersonalFixedItemCodec.decode(info.customDeductionJson).forEach {
+                        add("${it.name} -%.2f".format(it.amount))
+                    }
+                }
+                if (fixedParts.isNotEmpty()) {
+                    Text(
+                        "每月固定：" + fixedParts.joinToString(" · "),
+                        color = SettingsSecondary,
+                        fontSize = 12.sp
+                    )
+                }
             }
 
             Spacer(Modifier.height(10.dp))

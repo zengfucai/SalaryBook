@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.local.WorkRecordEntity
+import com.salarybook.domain.report.ReportExporter
 import com.salarybook.domain.salary.salaryTypeName
 import java.time.LocalDate
 import java.time.YearMonth
@@ -40,6 +41,9 @@ fun HomeScreen() {
     val activeProfile by repository.getActiveProfile()
         .collectAsState(initial = null)
 
+    val personalProfile by repository.getPersonalProfile()
+        .collectAsState(initial = null)
+
     val records by remember(activeProfile?.id) {
         if (activeProfile == null) {
             kotlinx.coroutines.flow.flowOf(emptyList())
@@ -55,7 +59,20 @@ fun HomeScreen() {
         it.workDate.startsWith(monthPrefix)
     }
 
-    val totalPay = monthRecords.sumOf { it.totalPay }
+    val monthStart = currentMonth.atDay(1)
+    val monthEnd = currentMonth.atEndOfMonth()
+    val monthReport = remember(
+        activeProfile?.salaryType, monthRecords, personalProfile, monthPrefix
+    ) {
+        ReportExporter.buildData(
+            profileName = activeProfile?.let { salaryTypeName(it.salaryType) } ?: "未命名档案",
+            startDate = monthStart,
+            endDate = monthEnd,
+            records = monthRecords,
+            personalProfile = personalProfile
+        )
+    }
+    val totalPay = monthReport.totals.netPay
     val normalPay = monthRecords.sumOf { it.normalPay }
     val overtimePay = monthRecords.sumOf { it.overtimePay }
 
@@ -117,7 +134,7 @@ fun HomeScreen() {
                     modifier = Modifier.padding(22.dp)
                 ) {
                     Text(
-                        "本月累计收入",
+                        "本月累计实发收入",
                         color = Color.White.copy(alpha = 0.8f),
                         fontSize = 14.sp
                     )

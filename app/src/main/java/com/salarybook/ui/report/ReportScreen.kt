@@ -119,7 +119,7 @@ fun ReportScreen() {
         }
     }
 
-    val reportData = remember(activeProfile?.name, startDate, endDate, periodRecords, personalProfile) {
+    val reportData = remember(activeProfile?.salaryType, startDate, endDate, periodRecords, personalProfile) {
         ReportExporter.buildData(
             profileName = activeProfile?.let { salaryTypeName(it.salaryType) } ?: "未命名档案",
             startDate = startDate,

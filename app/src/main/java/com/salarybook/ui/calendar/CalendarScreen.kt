@@ -51,6 +51,9 @@ fun CalendarScreen(
     } ?: flowOf(emptyList()))
         .collectAsState(initial = emptyList())
 
+    val personalProfile by repository.getPersonalProfile()
+        .collectAsState(initial = null)
+
     var displayedMonth by remember {
         mutableStateOf(YearMonth.now())
     }
@@ -61,7 +64,20 @@ fun CalendarScreen(
         }
     }
 
-    val totalPay = monthRecords.sumOf { it.totalPay }
+    val monthReport = remember(
+        activeProfile?.salaryType, displayedMonth, monthRecords, personalProfile
+    ) {
+        ReportExporter.buildData(
+            profileName = activeProfile?.let {
+                com.salarybook.domain.salary.salaryTypeName(it.salaryType)
+            } ?: "未命名档案",
+            startDate = displayedMonth.atDay(1),
+            endDate = displayedMonth.atEndOfMonth(),
+            records = monthRecords,
+            personalProfile = personalProfile
+        )
+    }
+    val totalPay = monthReport.totals.netPay
     val workDays = monthRecords.map { it.workDate }.distinct().size
 
     val totalMinutes = monthRecords.sumOf {
@@ -146,7 +162,7 @@ fun CalendarScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            "本月累计应得",
+                            "本月累计实发",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.78f)
                         )
