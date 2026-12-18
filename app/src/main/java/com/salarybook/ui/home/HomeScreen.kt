@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.local.WorkRecordEntity
+import com.salarybook.domain.salary.salaryTypeName
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
@@ -96,7 +97,7 @@ fun HomeScreen() {
                 Spacer(Modifier.height(5.dp))
 
                 Text(
-                    activeProfile?.name?.let { "当前档案：$it" }
+                    activeProfile?.let { "当前薪资模式：${salaryTypeName(it.salaryType)}" }
                         ?: "请先创建薪资模式",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

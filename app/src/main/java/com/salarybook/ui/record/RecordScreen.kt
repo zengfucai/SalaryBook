@@ -29,6 +29,7 @@ import com.salarybook.data.local.WorkProfileEntity
 import com.salarybook.data.local.WorkRecordEntity
 import com.salarybook.domain.salary.SalaryCalculationInput
 import com.salarybook.domain.salary.SalaryItemConfig
+import com.salarybook.domain.salary.salaryTypeName
 import com.salarybook.domain.salary.SalaryCalculator
 import com.salarybook.domain.salary.WorkSegment
 import com.salarybook.domain.salary.WorkSegmentJson
@@ -585,7 +586,7 @@ fun RecordScreen(
                         }
                     ) {
                         OutlinedTextField(
-                            value = profile?.name ?: "暂无薪资模式",
+                            value = profile?.let { salaryTypeName(it.salaryType) } ?: "暂无薪资模式",
                             onValueChange = {},
                             readOnly = true,
                             label = {
@@ -610,7 +611,7 @@ fun RecordScreen(
                             profiles.forEach { item ->
                                 DropdownMenuItem(
                                     text = {
-                                        Text(item.name)
+                                        Text(salaryTypeName(item.salaryType))
                                     },
                                     onClick = {
                                         selectedProfile = item
@@ -1138,7 +1139,7 @@ fun RecordScreen(
                                 updatedAt = System.currentTimeMillis(),
                                 profileNameSnapshot = old?.profileNameSnapshot
                                     ?.takeIf { it.isNotBlank() }
-                                    ?: currentProfile.name
+                                    ?: salaryTypeName(currentProfile.salaryType)
                             )
 
                             if (old == null) {

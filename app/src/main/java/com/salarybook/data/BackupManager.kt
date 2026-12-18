@@ -296,6 +296,8 @@ class BackupManager(
             put("otherDeduction", profile.otherDeduction)
             put("fixedAllowance", profile.fixedAllowance)
             put("fixedBonus", profile.fixedBonus)
+            put("customIncomeJson", profile.customIncomeJson)
+            put("customDeductionJson", profile.customDeductionJson)
             put("notes", profile.notes)
             put("updatedAt", profile.updatedAt)
         }
@@ -313,6 +315,8 @@ class BackupManager(
             otherDeduction = item.optDouble("otherDeduction", 0.0),
             fixedAllowance = item.optDouble("fixedAllowance", 0.0),
             fixedBonus = item.optDouble("fixedBonus", 0.0),
+            customIncomeJson = item.optString("customIncomeJson", "[]"),
+            customDeductionJson = item.optString("customDeductionJson", "[]"),
             notes = item.optString("notes", ""),
             updatedAt = item.optLong("updatedAt", System.currentTimeMillis())
         )

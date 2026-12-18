@@ -22,6 +22,10 @@ data class PersonalProfileEntity(
     val fixedAllowance: Double = 0.0,
     val fixedBonus: Double = 0.0,
 
+    // 自定义每月固定项目（JSON 数组：[{"name":"...","amount":100}]）
+    val customIncomeJson: String = "[]",
+    val customDeductionJson: String = "[]",
+
     val notes: String = "",
     val updatedAt: Long = System.currentTimeMillis()
 )

@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import com.salarybook.data.local.PersonalFixedItemCodec
 import com.salarybook.data.local.PersonalProfileEntity
 import com.salarybook.data.local.WorkRecordEntity
 import com.salarybook.domain.salary.WorkSegmentJson
@@ -51,6 +52,8 @@ data class ReportTotals(
     val housingFund: Double = 0.0,
     val annuity: Double = 0.0,
     val otherFixedDeduction: Double = 0.0,
+    val extraIncomeItems: List<Pair<String, Double>> = emptyList(),
+    val extraDeductionItems: List<Pair<String, Double>> = emptyList(),
     val fixedIncomeTotal: Double = 0.0,
     val fixedDeductionTotal: Double = 0.0,
     val recordGrossPay: Double = 0.0,
@@ -90,8 +93,17 @@ object ReportExporter {
         val housingFund = (personalProfile?.housingFund ?: 0.0) * months
         val annuity = (personalProfile?.annuity ?: 0.0) * months
         val otherFixedDeduction = (personalProfile?.otherDeduction ?: 0.0) * months
-        val fixedIncomeTotal = fixedBonus + fixedAllowance
-        val fixedDeductionTotal = socialSecurity + housingFund + annuity + otherFixedDeduction
+        val extraIncomeItems = if (personalProfile == null) emptyList() else {
+            PersonalFixedItemCodec.decode(personalProfile.customIncomeJson)
+                .map { it.name to it.amount * months }
+        }
+        val extraDeductionItems = if (personalProfile == null) emptyList() else {
+            PersonalFixedItemCodec.decode(personalProfile.customDeductionJson)
+                .map { it.name to it.amount * months }
+        }
+        val fixedIncomeTotal = fixedBonus + fixedAllowance + extraIncomeItems.sumOf { it.second }
+        val fixedDeductionTotal = socialSecurity + housingFund + annuity + otherFixedDeduction +
+                extraDeductionItems.sumOf { it.second }
         val recordGrossPay = baseTotals.normalPay + baseTotals.overtimePay +
                 baseTotals.pieceAndCommission + baseTotals.bonusAndAllowance
         val grossPay = recordGrossPay + fixedIncomeTotal
@@ -105,6 +117,8 @@ object ReportExporter {
             housingFund = housingFund,
             annuity = annuity,
             otherFixedDeduction = otherFixedDeduction,
+            extraIncomeItems = extraIncomeItems,
+            extraDeductionItems = extraDeductionItems,
             fixedIncomeTotal = fixedIncomeTotal,
             fixedDeductionTotal = fixedDeductionTotal,
             recordGrossPay = recordGrossPay,
@@ -140,21 +154,50 @@ object ReportExporter {
         }.distinct().size
     }
 
+    /** 企业工资报表用的收入项目明细（只列非零项目）。 */
+    fun incomeBreakdown(data: ReportExportData): List<Pair<String, Double>> {
+        val t = data.totals
+        return buildList {
+            add("基本工资" to t.normalPay)
+            add("加班费" to t.overtimePay)
+            add("绩效及提成" to t.pieceAndCommission)
+            add("奖金补贴" to t.bonusAndAllowance)
+            add("固定奖金" to t.fixedBonus)
+            add("固定补贴" to t.fixedAllowance)
+            t.extraIncomeItems.forEach { add(it.first to it.second) }
+        }.filter { kotlin.math.abs(it.second) > 0.0001 }
+    }
+
+    /** 企业工资报表用的扣款项目明细（只列非零项目）。 */
+    fun deductionBreakdown(data: ReportExportData): List<Pair<String, Double>> {
+        val t = data.totals
+        return buildList {
+            add("扣款" to t.deduction)
+            add("社保" to t.socialSecurity)
+            add("公积金" to t.housingFund)
+            add("年金" to t.annuity)
+            add("其他固定扣款" to t.otherFixedDeduction)
+            t.extraDeductionItems.forEach { add(it.first to it.second) }
+        }.filter { kotlin.math.abs(it.second) > 0.0001 }
+    }
+
     /** 个人档案固定项目汇总行，供各导出格式统一展示。 */
     fun fixedSummaryRows(data: ReportExportData): List<Pair<String, Double>> {
         val t = data.totals
         val suffix = if (t.fixedMonths > 0) "（${t.fixedMonths}个月）" else ""
-        return listOf(
-            "固定奖金$suffix" to t.fixedBonus,
-            "固定补贴$suffix" to t.fixedAllowance,
-            "社保$suffix" to t.socialSecurity,
-            "公积金$suffix" to t.housingFund,
-            "年金$suffix" to t.annuity,
-            "其他固定扣款$suffix" to t.otherFixedDeduction,
-            "固定收入小计" to t.fixedIncomeTotal,
-            "固定扣款小计" to t.fixedDeductionTotal,
-            "实发工资合计" to t.netPay
-        )
+        return buildList {
+            add("固定奖金$suffix" to t.fixedBonus)
+            add("固定补贴$suffix" to t.fixedAllowance)
+            t.extraIncomeItems.forEach { add(it.first to it.second) }
+            add("社保$suffix" to t.socialSecurity)
+            add("公积金$suffix" to t.housingFund)
+            add("年金$suffix" to t.annuity)
+            add("其他固定扣款$suffix" to t.otherFixedDeduction)
+            t.extraDeductionItems.forEach { add(it.first to it.second) }
+            add("固定收入小计" to t.fixedIncomeTotal)
+            add("固定扣款小计" to t.fixedDeductionTotal)
+            add("实发工资合计" to t.netPay)
+        }
     }
 
     fun buildRows(records: List<WorkRecordEntity>): List<ReportRow> {
@@ -288,6 +331,12 @@ object ReportExporter {
                 appendLine("公积金：-¥${money(data.totals.housingFund)}")
                 appendLine("年金：-¥${money(data.totals.annuity)}")
                 appendLine("其他固定扣款：-¥${money(data.totals.otherFixedDeduction)}")
+                data.totals.extraIncomeItems.forEach {
+                    appendLine("${it.first}：+¥${money(it.second)}")
+                }
+                data.totals.extraDeductionItems.forEach {
+                    appendLine("${it.first}：-¥${money(it.second)}")
+                }
             }
             appendLine("应发合计：¥${money(data.totals.grossPay)}")
             appendLine("扣款合计：-¥${money(data.totals.deduction + data.totals.fixedDeductionTotal)}")
@@ -298,14 +347,56 @@ object ReportExporter {
     // ---------------- CSV ----------------
 
     fun buildCsv(data: ReportExportData): ByteArray {
+        val builder = StringBuilder()
+        builder.append(listOf("工资报表").joinToString(",") { csvCell(it) }).append("\n")
+        builder.append(listOf("薪资模式", data.profileName).joinToString(",") { csvCell(it) }).append("\n")
+        val party = partyInfo(data)
+        if (party.isNotBlank()) {
+            builder.append(listOf("公司/姓名/岗位", party).joinToString(",") { csvCell(it) }).append("\n")
+        }
+        builder.append(
+            listOf("统计期间", "${data.startDate} 至 ${data.endDate}").joinToString(",") { csvCell(it) }
+        ).append("\n\n")
+
+        val t = data.totals
+        val income = incomeBreakdown(data)
+        val deduction = deductionBreakdown(data)
+
+        // 一、工资汇总表
+        builder.append(listOf("一、工资汇总表").joinToString(",") { csvCell(it) }).append("\n")
+        builder.append(
+            listOf("收入项目", "金额（元）", "扣款项目", "金额（元）")
+                .joinToString(",") { csvCell(it) }
+        ).append("\n")
+        val rowCount = maxOf(income.size, deduction.size, 1)
+        for (i in 0 until rowCount) {
+            val inc = income.getOrNull(i) ?: ("" to null)
+            val ded = deduction.getOrNull(i) ?: ("" to null)
+            builder.append(
+                listOf(
+                    inc.first,
+                    inc.second?.let { money(it) } ?: "",
+                    ded.first,
+                    ded.second?.let { money(it) } ?: ""
+                ).joinToString(",") { csvCell(it) }
+            ).append("\n")
+        }
+        builder.append(
+            listOf("应发合计", money(t.grossPay), "扣款合计", money(t.deduction + t.fixedDeductionTotal))
+                .joinToString(",") { csvCell(it) }
+        ).append("\n")
+        builder.append(
+            listOf("实发工资", money(t.netPay), "", "").joinToString(",") { csvCell(it) }
+        ).append("\n\n")
+
+        // 二、每日工时明细
+        builder.append(listOf("二、每日工时明细").joinToString(",") { csvCell(it) }).append("\n")
         val header = listOf(
             "日期", "星期",
             "正常工时(小时)", "平时加班(小时)", "休息日加班(小时)", "节假日加班(小时)",
             "基本工资", "加班费", "绩效及提成", "奖金补贴", "扣款",
-            "实发工资", "备注"
+            "当日工资", "备注"
         )
-
-        val builder = StringBuilder()
         builder.append(header.joinToString(",") { csvCell(it) }).append("\n")
 
         data.rows.forEach { row ->
@@ -327,7 +418,6 @@ object ReportExporter {
             builder.append(values.joinToString(",") { csvCell(it) }).append("\n")
         }
 
-        val t = data.totals
         val totalRow = listOf(
             "合计", "",
             hours2(t.normalMinutes),
@@ -344,12 +434,6 @@ object ReportExporter {
         )
         builder.append(totalRow.joinToString(",") { csvCell(it) }).append("\n")
 
-        fixedSummaryRows(data).forEach { (label, value) ->
-            builder.append(
-                listOf(label, money(value)).joinToString(",") { csvCell(it) }
-            ).append("\n")
-        }
-
         val bytes = ByteArrayOutputStream()
         // UTF-8 BOM，便于 Excel 正确识别中文
         bytes.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
@@ -364,7 +448,7 @@ object ReportExporter {
             "日期", "星期",
             "正常工时(小时)", "平时加班(小时)", "休息日加班(小时)", "节假日加班(小时)",
             "基本工资", "加班费", "绩效及提成", "奖金补贴", "扣款",
-            "实发工资", "备注"
+            "当日工资", "备注"
         )
 
         val sheet = StringBuilder()
@@ -378,7 +462,7 @@ object ReportExporter {
         sheet.append("""</cols><sheetData>""")
 
         var rowIndex = 1
-        sheet.append(stringRow(rowIndex++, "SalaryBook 工资报表", style = 1))
+        sheet.append(stringRow(rowIndex++, "工资报表", style = 1))
         sheet.append(stringRow(rowIndex++, "薪资模式：${data.profileName}"))
         if (partyInfo(data).isNotBlank()) {
             sheet.append(stringRow(rowIndex++, partyInfo(data)))
@@ -390,6 +474,43 @@ object ReportExporter {
             )
         )
         rowIndex++ // 空行
+
+        // 一、工资汇总表
+        val t = data.totals
+        val income = incomeBreakdown(data)
+        val deduction = deductionBreakdown(data)
+        sheet.append(stringRow(rowIndex++, "一、工资汇总表", style = 1))
+        sheet.append(headerRow(rowIndex++, listOf("收入项目", "金额（元）", "扣款项目", "金额（元）")))
+        val summaryCount = maxOf(income.size, deduction.size, 1)
+        for (i in 0 until summaryCount) {
+            val inc = income.getOrNull(i)
+            val ded = deduction.getOrNull(i)
+            sheet.append("<row r=\"$rowIndex\">")
+            sheet.append(strCell(1, rowIndex, inc?.first ?: ""))
+            if (inc != null) sheet.append(numCell(2, rowIndex, inc.second)) else sheet.append(strCell(2, rowIndex, ""))
+            sheet.append(strCell(3, rowIndex, ded?.first ?: ""))
+            if (ded != null) sheet.append(numCell(4, rowIndex, ded.second)) else sheet.append(strCell(4, rowIndex, ""))
+            sheet.append("</row>")
+            rowIndex++
+        }
+        sheet.append("<row r=\"$rowIndex\">")
+        sheet.append(strCell(1, rowIndex, "应发合计", style = 1))
+        sheet.append(numCell(2, rowIndex, t.grossPay, style = 1))
+        sheet.append(strCell(3, rowIndex, "扣款合计", style = 1))
+        sheet.append(numCell(4, rowIndex, t.deduction + t.fixedDeductionTotal, style = 1))
+        sheet.append("</row>")
+        rowIndex++
+        sheet.append("<row r=\"$rowIndex\">")
+        sheet.append(strCell(1, rowIndex, "实发工资", style = 1))
+        sheet.append(numCell(2, rowIndex, t.netPay, style = 1))
+        sheet.append(strCell(3, rowIndex, "", style = 1))
+        sheet.append(strCell(4, rowIndex, "", style = 1))
+        sheet.append("</row>")
+        rowIndex++
+        rowIndex++ // 空行
+
+        // 二、每日工时明细
+        sheet.append(stringRow(rowIndex++, "二、每日工时明细", style = 1))
         sheet.append(headerRow(rowIndex++, headers))
 
         data.rows.forEach { row ->
@@ -411,7 +532,6 @@ object ReportExporter {
             rowIndex++
         }
 
-        val t = data.totals
         sheet.append("<row r=\"$rowIndex\">")
         sheet.append(strCell(1, rowIndex, "合计", style = 1))
         sheet.append(strCell(2, rowIndex, ""))
@@ -428,15 +548,6 @@ object ReportExporter {
         sheet.append(strCell(13, rowIndex, "", style = 1))
         sheet.append("</row>")
         rowIndex++
-
-        fixedSummaryRows(data).forEach { (label, value) ->
-            sheet.append("<row r=\"$rowIndex\">")
-            sheet.append(strCell(1, rowIndex, label, style = 1))
-            sheet.append(numCell(2, rowIndex, value, style = 1))
-            sheet.append(strCell(3, rowIndex, ""))
-            sheet.append("</row>")
-            rowIndex++
-        }
 
         sheet.append("</sheetData></worksheet>")
 
@@ -537,8 +648,7 @@ object ReportExporter {
         }
         body.append(paragraph("统计期间：${data.startDate} 至 ${data.endDate}"))
 
-        body.append("<w:tbl>")
-        body.append(
+        val tableProps =
             """<w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>""" +
                     """<w:top w:val="single" w:sz="4" w:space="0" w:color="999999"/>""" +
                     """<w:left w:val="single" w:sz="4" w:space="0" w:color="999999"/>""" +
@@ -547,14 +657,54 @@ object ReportExporter {
                     """<w:insideH w:val="single" w:sz="4" w:space="0" w:color="999999"/>""" +
                     """<w:insideV w:val="single" w:sz="4" w:space="0" w:color="999999"/>""" +
                     """</w:tblBorders></w:tblPr>"""
-        )
 
+        val t = data.totals
+        val income = incomeBreakdown(data)
+        val deduction = deductionBreakdown(data)
+
+        // 一、工资汇总表（收入项目 / 金额 / 扣款项目 / 金额）
+        body.append(paragraph("一、工资汇总表", bold = true, sizeHalfPt = 22))
+        body.append("<w:tbl>")
+        body.append(tableProps)
         body.append("<w:tblGrid>")
-        repeat(11) {
-            body.append("<w:gridCol w:w=\"1000\"/>")
-        }
+        repeat(4) { body.append("<w:gridCol w:w=\"3000\"/>") }
         body.append("</w:tblGrid>")
+        body.append(tableRow(listOf("收入项目", "金额（元）", "扣款项目", "金额（元）"), bold = true, fontSize = 16))
+        val summaryCount = maxOf(income.size, deduction.size, 1)
+        for (i in 0 until summaryCount) {
+            val inc = income.getOrNull(i)
+            val ded = deduction.getOrNull(i)
+            body.append(
+                tableRow(
+                    listOf(
+                        inc?.first ?: "",
+                        inc?.let { money(it.second) } ?: "",
+                        ded?.first ?: "",
+                        ded?.let { money(it.second) } ?: ""
+                    )
+                )
+            )
+        }
+        body.append(
+            tableRow(
+                listOf(
+                    "应发合计", money(t.grossPay),
+                    "扣款合计", money(t.deduction + t.fixedDeductionTotal)
+                ),
+                bold = true
+            )
+        )
+        body.append(tableRow(listOf("实发工资", money(t.netPay), "", ""), bold = true))
+        body.append("</w:tbl>")
+        body.append(paragraph(" "))
 
+        // 二、每日工时明细
+        body.append(paragraph("二、每日工时明细", bold = true, sizeHalfPt = 22))
+        body.append("<w:tbl>")
+        body.append(tableProps)
+        body.append("<w:tblGrid>")
+        repeat(11) { body.append("<w:gridCol w:w=\"1000\"/>") }
+        body.append("</w:tblGrid>")
         body.append(tableRow(headers, bold = true, fontSize = 16))
 
         data.rows.forEach { row ->
@@ -580,11 +730,9 @@ object ReportExporter {
             )
         }
 
-        val t = data.totals
         val overtimeMinutes = t.weekdayOvertimeMinutes +
                 t.restDayOvertimeMinutes +
                 t.holidayOvertimeMinutes
-
         body.append(
             tableRow(
                 listOf(
@@ -602,12 +750,7 @@ object ReportExporter {
                 bold = true
             )
         )
-
         body.append("</w:tbl>")
-
-        fixedSummaryRows(data).forEach { (label, value) ->
-            body.append(paragraph("$label：${money(value)}"))
-        }
 
         val document = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
@@ -699,9 +842,21 @@ object ReportExporter {
         val headers = listOf(
             "日期", "星期", "正常工时", "加班工时",
             "基本工资", "加班费", "绩效提成", "奖金补贴",
-            "扣款", "实发工资", "备注"
+            "扣款", "当日工资", "备注"
         )
-        val widths = listOf(62f, 34f, 48f, 48f, 56f, 56f, 56f, 56f, 54f, 60f, 200f)
+        val widths = listOf(62f, 34f, 48f, 48f, 56f, 56f, 56f, 56f, 54f, 60f, 264f)
+
+        val borderPaint = Paint().apply {
+            isAntiAlias = true
+            style = Paint.Style.STROKE
+            strokeWidth = 0.7f
+            color = android.graphics.Color.rgb(120, 130, 140)
+        }
+        val fillPaint = Paint().apply {
+            isAntiAlias = true
+            style = Paint.Style.FILL
+            color = android.graphics.Color.rgb(237, 242, 247)
+        }
 
         fun drawHeader(canvas: Canvas, y: Float) {
             var x = margin
@@ -710,6 +865,71 @@ object ReportExporter {
                 x += widths[index]
             }
             canvas.drawLine(margin, y + 4f, pageWidth - margin, y + 4f, linePaint)
+        }
+
+        fun drawSummaryTable(canvas: Canvas, startY: Float): Float {
+            val t = data.totals
+            val income = incomeBreakdown(data)
+            val deduction = deductionBreakdown(data)
+            val colWidths = listOf(270f, 125f, 274f, 125f)
+            val tableLeft = margin
+            val rowH = 16f
+            var y = startY
+
+            canvas.drawText("一、工资汇总表", margin, y, boldSmallPaint)
+            y += 8f
+
+            fun drawRow(cells: List<String>, isHeader: Boolean, bold: Boolean) {
+                val right = tableLeft + colWidths.sum()
+                if (isHeader) {
+                    canvas.drawRect(tableLeft, y, right, y + rowH, fillPaint)
+                }
+                var x = tableLeft
+                cells.forEachIndexed { index, cell ->
+                    val paint = if (isHeader || bold) boldSmallPaint else smallPaint
+                    canvas.drawText(
+                        fitText(paint, cell, colWidths[index] - 6f),
+                        x + 3f,
+                        y + rowH - 4.5f,
+                        paint
+                    )
+                    x += colWidths[index]
+                }
+                canvas.drawRect(tableLeft, y, right, y + rowH, borderPaint)
+                x = tableLeft
+                for (i in 0 until colWidths.size - 1) {
+                    x += colWidths[i]
+                    canvas.drawLine(x, y, x, y + rowH, borderPaint)
+                }
+                y += rowH
+            }
+
+            drawRow(listOf("收入项目", "金额（元）", "扣款项目", "金额（元）"), true, true)
+            val count = maxOf(income.size, deduction.size, 1)
+            for (i in 0 until count) {
+                val inc = income.getOrNull(i)
+                val ded = deduction.getOrNull(i)
+                drawRow(
+                    listOf(
+                        inc?.first ?: "",
+                        inc?.let { money(it.second) } ?: "",
+                        ded?.first ?: "",
+                        ded?.let { money(it.second) } ?: ""
+                    ),
+                    false,
+                    false
+                )
+            }
+            drawRow(
+                listOf(
+                    "应发合计", money(t.grossPay),
+                    "扣款合计", money(t.deduction + t.fixedDeductionTotal)
+                ),
+                false,
+                true
+            )
+            drawRow(listOf("实发工资", money(t.netPay), "", ""), false, true)
+            return y
         }
 
         fun newPage(first: Boolean): Triple<PdfDocument.Page, Canvas, Float> {
@@ -731,7 +951,11 @@ object ReportExporter {
                     "统计期间：${data.startDate} 至 ${data.endDate}",
                     margin, y, textPaint
                 )
-                y += 16f
+                y += 18f
+                y = drawSummaryTable(canvas, y)
+                y += 18f
+                canvas.drawText("二、每日工时明细", margin, y, boldSmallPaint)
+                y += 10f
             }
 
             drawHeader(canvas, y)
@@ -817,18 +1041,6 @@ object ReportExporter {
             x += widths[index]
         }
         y += 16f
-
-        fixedSummaryRows(data).forEach { (label, value) ->
-            if (y + lineHeight > bottomLimit) {
-                document.finishPage(currentPage)
-                val nextPageInfo = newPage(false)
-                currentPage = nextPageInfo.first
-                canvas = nextPageInfo.second
-                y = nextPageInfo.third
-            }
-            canvas.drawText("$label：${money(value)}", margin, y, textPaint)
-            y += lineHeight
-        }
 
         document.finishPage(currentPage)
 

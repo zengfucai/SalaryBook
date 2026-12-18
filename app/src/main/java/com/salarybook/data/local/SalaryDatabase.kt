@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkRecordEntity::class,
         PersonalProfileEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class SalaryDatabase : RoomDatabase() {
@@ -280,6 +280,22 @@ abstract class SalaryDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 数据库 5 -> 6
+         *
+         * 个人档案新增自定义每月固定收入 / 固定扣款项目。
+         */
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE personal_profiles ADD COLUMN customIncomeJson TEXT NOT NULL DEFAULT '[]'"
+                )
+                db.execSQL(
+                    "ALTER TABLE personal_profiles ADD COLUMN customDeductionJson TEXT NOT NULL DEFAULT '[]'"
+                )
+            }
+        }
+
         fun getInstance(context: Context): SalaryDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -291,7 +307,8 @@ abstract class SalaryDatabase : RoomDatabase() {
                         MIGRATION_1_2,
                         MIGRATION_2_3,
                         MIGRATION_3_4,
-                        MIGRATION_4_5
+                        MIGRATION_4_5,
+                        MIGRATION_5_6
                     )
                     .build()
                     .also {

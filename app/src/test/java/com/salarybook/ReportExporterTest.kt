@@ -87,7 +87,9 @@ class ReportExporterTest {
             annuity = 100.0,
             otherDeduction = 10.0,
             fixedAllowance = 50.0,
-            fixedBonus = 80.0
+            fixedBonus = 80.0,
+            customIncomeJson = "高温补贴|30",
+            customDeductionJson = "工服费|20"
         )
 
         val monthData = ReportExporter.buildData(
@@ -97,10 +99,10 @@ class ReportExporterTest {
             records = listOf(record),
             personalProfile = personal
         )
-        // 1 个月：固定收入 130，固定扣款 710，记录实得 -80
-        assertTrue(kotlin.math.abs(monthData.totals.fixedIncomeTotal - 130.0) < 0.001)
-        assertTrue(kotlin.math.abs(monthData.totals.fixedDeductionTotal - 710.0) < 0.001)
-        assertTrue(kotlin.math.abs(monthData.totals.netPay - (-80.0 + 130.0 - 710.0)) < 0.001)
+        // 1 个月：固定收入 130 + 自定义收入 30，固定扣款 710 + 自定义扣款 20，记录实得 -80
+        assertTrue(kotlin.math.abs(monthData.totals.fixedIncomeTotal - 160.0) < 0.001)
+        assertTrue(kotlin.math.abs(monthData.totals.fixedDeductionTotal - 730.0) < 0.001)
+        assertTrue(kotlin.math.abs(monthData.totals.netPay - (-80.0 + 160.0 - 730.0)) < 0.001)
 
         val quarterData = ReportExporter.buildData(
             profileName = "测试档案",
@@ -113,11 +115,14 @@ class ReportExporterTest {
         assertTrue(kotlin.math.abs(quarterData.totals.fixedMonths - 1) < 0.001)
         assertTrue(kotlin.math.abs(quarterData.totals.fixedBonus - 80.0) < 0.001)
         assertTrue(kotlin.math.abs(quarterData.totals.socialSecurity - 400.0) < 0.001)
-        assertTrue(kotlin.math.abs(quarterData.totals.netPay - (-80.0 + 130.0 - 710.0)) < 0.001)
+        assertTrue(kotlin.math.abs(quarterData.totals.netPay - (-80.0 + 160.0 - 730.0)) < 0.001)
+        assertTrue(quarterData.totals.extraIncomeItems.any { it.first == "高温补贴" })
+        assertTrue(quarterData.totals.extraDeductionItems.any { it.first == "工服费" })
 
         val csv = String(ReportExporter.buildCsv(quarterData), Charsets.UTF_8)
-        assertTrue(csv.contains("社保（1个月）"))
-        assertTrue(csv.contains("实发工资合计"))
+        assertTrue(csv.contains("一、工资汇总表"))
+        assertTrue(csv.contains("社保"))
+        assertTrue(csv.contains("实发工资"))
 
         // 季度内 10 月、12 月都有工时记录，固定项目按 2 个月计入
         val secondRecord = record.copy(

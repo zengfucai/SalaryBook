@@ -28,6 +28,7 @@ import com.salarybook.data.local.PersonalProfileEntity
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.local.WorkProfileEntity
 import com.salarybook.domain.salary.SalaryItemConfig
+import com.salarybook.domain.salary.salaryTypeName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -194,17 +195,9 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                profile.name,
+                                salaryTypeName(profile.salaryType),
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 15.sp
-                            )
-
-                            Spacer(Modifier.height(4.dp))
-
-                            Text(
-                                salaryTypeName(profile.salaryType),
-                                color = SettingsSecondary,
-                                fontSize = 12.sp
                             )
                         }
 
@@ -236,7 +229,7 @@ fun SettingsScreen(
                                     scope.launch {
                                         try {
                                             repository.switchProfile(profile.id)
-                                            message = "已切换到：${profile.name}"
+                                            message = "已切换到：${salaryTypeName(profile.salaryType)}"
                                         } catch (e: Exception) {
                                             message = "切换失败：${e.message}"
                                         }
@@ -562,7 +555,7 @@ fun SettingsScreen(
             },
             text = {
                 Text(
-                    "确定删除「${profile.name}」吗？\n\n" +
+                    "确定删除「${salaryTypeName(profile.salaryType)}」吗？\n\n" +
                             "删除后，该薪资模式将不再显示在薪资模式列表中。" +
                             "但该薪资模式关联的历史工资记录会完整保留，不会被删除。"
                 )
@@ -594,7 +587,7 @@ fun SettingsScreen(
 
                                 repository.deleteProfile(profile)
 
-                                message = "薪资模式「${profile.name}」已删除，历史工资记录已保留。"
+                                message = "薪资模式「${salaryTypeName(profile.salaryType)}」已删除，历史工资记录已保留。"
                                 deletingProfile = null
                             } catch (e: Exception) {
                                 message = "删除失败：${e.message}"
@@ -627,9 +620,7 @@ private fun ProfileEditorDialog(
     onDismiss: () -> Unit,
     onSave: (WorkProfileEntity) -> Unit
 ) {
-    var name by remember(profile?.id) {
-        mutableStateOf(profile?.name ?: "")
-    }
+    
 
     var salaryType by remember(profile?.id) {
         mutableStateOf(profile?.salaryType ?: "HOURLY")
@@ -724,10 +715,6 @@ private fun ProfileEditorDialog(
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
-
-                ProfileInput("模式名称", name) {
-                    name = it
-                }
 
                 Text(
                     "工资类型",
@@ -979,11 +966,6 @@ private fun ProfileEditorDialog(
                             night
                         )
 
-                        if (name.isBlank()) {
-                            errorMessage = "请输入薪资模式名称"
-                            return@Button
-                        }
-
                         if (values.any {
                                 it == null || !it.isFinite() || it < 0.0
                             }
@@ -1006,7 +988,7 @@ private fun ProfileEditorDialog(
 
                         val newProfile = WorkProfileEntity(
                             id = profile?.id ?: 0L,
-                            name = name.trim(),
+                            name = salaryTypeName(salaryType),
                             salaryType = salaryType,
                             monthlySalary = monthly!!,
                             hourlyRate = hourly!!,
@@ -1126,18 +1108,7 @@ private fun parseCustomNames(raw: String?): List<String> {
         .distinct()
 }
 
-private fun salaryTypeName(type: String): String {
-    return when (type) {
-        "MONTHLY" -> "固定月薪制"
-        "BASE_OVERTIME" -> "底薪 + 加班费"
-        "HOURLY" -> "时薪制"
-        "DAILY" -> "日薪制"
-        "WEEKLY" -> "周薪制（旧版）"
-        "PIECEWORK" -> "计件工资（旧版）"
-        "MIXED" -> "混合工资（旧版）"
-        else -> "自定义工资"
-    }
-}
+
 
 private fun profileSalaryDescription(
     profile: WorkProfileEntity

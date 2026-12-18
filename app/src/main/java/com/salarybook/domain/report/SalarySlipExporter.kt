@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import com.salarybook.data.local.PersonalFixedItemCodec
 import com.salarybook.data.local.PersonalProfileEntity
 import com.salarybook.data.local.WorkRecordEntity
 import org.json.JSONObject
@@ -39,7 +40,9 @@ data class SalarySlipData(
     val otherDeduction: Double,        // 其他扣款（记录扣款 + 个人档案其他扣款）
     val totalDeduction: Double,        // 应扣工资合计
     val netPay: Double,                // 实发工资
-    val notes: String
+    val notes: String,
+    val extraIncomeItems: List<Pair<String, Double>> = emptyList(),
+    val extraDeductionItems: List<Pair<String, Double>> = emptyList()
 ) {
     val monthLabel: String
         get() {
@@ -90,14 +93,25 @@ object SalarySlipExporter {
                         sumJsonValues(record.customDeductionValues)
             }
 
-            val bonus = recordBonus + (personalProfile?.fixedBonus ?: 0.0)
-            val allowance = recordAllowance + (personalProfile?.fixedAllowance ?: 0.0)
-            val gross = basic + performance + bonus + allowance + overtime + otherIncome
+            // 个人档案固定项目只在当月确实有工时记录时计入
+            val personal = personalProfile?.takeIf { monthRecords.isNotEmpty() }
+            val extraIncomeItems = PersonalFixedItemCodec.decode(personal?.customIncomeJson)
+                .filter { it.amount != 0.0 }
+                .map { it.name to it.amount }
+            val extraDeductionItems = PersonalFixedItemCodec.decode(personal?.customDeductionJson)
+                .filter { it.amount != 0.0 }
+                .map { it.name to it.amount }
 
-            val socialSecurity = personalProfile?.socialSecurity ?: 0.0
-            val housingFund = personalProfile?.housingFund ?: 0.0
-            val annuity = personalProfile?.annuity ?: 0.0
-            val otherDeduction = recordDeduction + (personalProfile?.otherDeduction ?: 0.0)
+            val bonus = recordBonus + (personal?.fixedBonus ?: 0.0)
+            val allowance = recordAllowance + (personal?.fixedAllowance ?: 0.0)
+            val otherIncomeTotal = otherIncome + extraIncomeItems.sumOf { it.second }
+            val gross = basic + performance + bonus + allowance + overtime + otherIncomeTotal
+
+            val socialSecurity = personal?.socialSecurity ?: 0.0
+            val housingFund = personal?.housingFund ?: 0.0
+            val annuity = personal?.annuity ?: 0.0
+            val otherDeduction = recordDeduction + (personal?.otherDeduction ?: 0.0) +
+                    extraDeductionItems.sumOf { it.second }
             val totalDeduction = socialSecurity + housingFund + annuity + otherDeduction
             val netPay = gross - totalDeduction
 
@@ -115,7 +129,7 @@ object SalarySlipExporter {
                 bonus = bonus,
                 allowance = allowance,
                 overtimePay = overtime,
-                otherIncome = otherIncome,
+                otherIncome = otherIncomeTotal,
                 grossPay = gross,
                 socialSecurity = socialSecurity,
                 housingFund = housingFund,
@@ -123,7 +137,9 @@ object SalarySlipExporter {
                 otherDeduction = otherDeduction,
                 totalDeduction = totalDeduction,
                 netPay = netPay,
-                notes = personalProfile?.notes.orEmpty()
+                notes = personalProfile?.notes.orEmpty(),
+                extraIncomeItems = extraIncomeItems,
+                extraDeductionItems = extraDeductionItems
             )
         }
     }
@@ -152,7 +168,8 @@ object SalarySlipExporter {
 
     fun buildCsv(slips: List<SalarySlipData>): ByteArray {
         val builder = StringBuilder()
-        val header = listOf("月份", "姓名", "公司") + HEADERS
+        val header = listOf("月份", "姓名", "公司") + HEADERS +
+                listOf("其他固定收入明细", "其他固定扣款明细")
         builder.append(header.joinToString(",") { csvCell(it) }).append("\n")
         slips.forEach { slip ->
             val row = mutableListOf<String>()
@@ -160,7 +177,10 @@ object SalarySlipExporter {
             row += "姓名：${slip.name}"
             row += "公司：${slip.company}"
             row += recordValues(slip)
+            row += slip.extraIncomeItems.joinToString("；") { "${it.first} ¥${money(it.second)}" }
+            row += slip.extraDeductionItems.joinToString("；") { "${it.first} ¥${money(it.second)}" }
             builder.append(row.joinToString(",") { csvCell(it) }).append("\n")
+            appendSlipDetailCsv(builder, slip)
         }
         val bytes = ByteArrayOutputStream()
         // UTF-8 BOM，便于 Excel 正确识别中文
@@ -278,6 +298,26 @@ object SalarySlipExporter {
         row++
 
         row++ // 空行
+        if (slip.extraIncomeItems.isNotEmpty()) {
+            sheet.append(xlsxStringRow(row++, "个人档案自定义固定收入明细"))
+            slip.extraIncomeItems.forEach { (name, amount) ->
+                sheet.append("<row r=\"$row\">")
+                sheet.append(xlsxStrCell(1, row, name, style = 2))
+                sheet.append(xlsxNumCell(2, row, amount, style = 2))
+                sheet.append("</row>")
+                row++
+            }
+        }
+        if (slip.extraDeductionItems.isNotEmpty()) {
+            sheet.append(xlsxStringRow(row++, "个人档案自定义固定扣款明细"))
+            slip.extraDeductionItems.forEach { (name, amount) ->
+                sheet.append("<row r=\"$row\">")
+                sheet.append(xlsxStrCell(1, row, name, style = 2))
+                sheet.append(xlsxNumCell(2, row, amount, style = 2))
+                sheet.append("</row>")
+                row++
+            }
+        }
         if (slip.notes.isNotBlank()) {
             sheet.append(xlsxStringRow(row++, "备注：${slip.notes}"))
         }
@@ -359,6 +399,12 @@ object SalarySlipExporter {
 
             body.append("</w:tbl>")
             body.append(paragraph(" "))
+            slip.extraIncomeItems.forEach { (name, amount) ->
+                body.append(paragraph("固定收入明细 - $name：¥${money(amount)}", sizeHalfPt = 18))
+            }
+            slip.extraDeductionItems.forEach { (name, amount) ->
+                body.append(paragraph("固定扣款明细 - $name：-¥${money(amount)}", sizeHalfPt = 18))
+            }
             if (slip.notes.isNotBlank()) {
                 body.append(paragraph("备注：${slip.notes}", sizeHalfPt = 18))
             }
@@ -554,7 +600,17 @@ object SalarySlipExporter {
                 }
             }
 
-            y = tableBottom + 20f
+            y = tableBottom + 18f
+
+            slip.extraIncomeItems.forEach { (extraName, extraAmount) ->
+                canvas.drawText("固定收入明细 - $extraName：¥${money(extraAmount)}", margin, y, infoPaint)
+                y += 13f
+            }
+            slip.extraDeductionItems.forEach { (extraName, extraAmount) ->
+                canvas.drawText("固定扣款明细 - $extraName：-¥${money(extraAmount)}", margin, y, infoPaint)
+                y += 13f
+            }
+            y += 4f
 
             if (slip.notes.isNotBlank()) {
                 canvas.drawText("备注：${slip.notes}", margin, y, infoPaint)
@@ -575,6 +631,19 @@ object SalarySlipExporter {
     }
 
     // ---------------- 通用工具 ----------------
+
+    private fun appendSlipDetailCsv(builder: StringBuilder, slip: SalarySlipData) {
+        slip.extraIncomeItems.forEach { (name, amount) ->
+            builder.append(
+                listOf("固定收入明细", name, money(amount)).joinToString(",") { csvCell(it) }
+            ).append("\n")
+        }
+        slip.extraDeductionItems.forEach { (name, amount) ->
+            builder.append(
+                listOf("固定扣款明细", name, money(amount)).joinToString(",") { csvCell(it) }
+            ).append("\n")
+        }
+    }
 
     private fun sumJsonValues(json: String): Double {
         if (json.isBlank()) return 0.0

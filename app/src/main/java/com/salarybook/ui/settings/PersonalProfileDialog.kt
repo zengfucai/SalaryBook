@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.salarybook.data.local.PersonalFixedItem
+import com.salarybook.data.local.PersonalFixedItemCodec
 import com.salarybook.data.local.PersonalProfileEntity
 
 @Composable
@@ -47,6 +50,18 @@ fun PersonalProfileDialog(
     var otherDeduction by remember(profile) { mutableStateOf(fmt(profile?.otherDeduction)) }
     var fixedAllowance by remember(profile) { mutableStateOf(fmt(profile?.fixedAllowance)) }
     var fixedBonus by remember(profile) { mutableStateOf(fmt(profile?.fixedBonus)) }
+    var customIncomes by remember(profile) {
+        mutableStateOf(
+            PersonalFixedItemCodec.decode(profile?.customIncomeJson)
+                .map { it.name to fmt(it.amount) }
+        )
+    }
+    var customDeductions by remember(profile) {
+        mutableStateOf(
+            PersonalFixedItemCodec.decode(profile?.customDeductionJson)
+                .map { it.name to fmt(it.amount) }
+        )
+    }
     var notes by remember(profile) { mutableStateOf(profile?.notes ?: "") }
     var errorMessage by remember { mutableStateOf("") }
 
@@ -96,6 +111,13 @@ fun PersonalProfileDialog(
                 ProfileInput("年金（元/月）", annuity) { annuity = it }
                 ProfileInput("其他固定扣款（元/月）", otherDeduction) { otherDeduction = it }
 
+                CustomFixedItemEditor(
+                    title = "自定义每月固定扣款项目",
+                    items = customDeductions,
+                    onItemsChange = { customDeductions = it },
+                    addLabel = "添加自定义扣款项目"
+                )
+
                 HorizontalDivider()
 
                 Text(
@@ -106,6 +128,13 @@ fun PersonalProfileDialog(
 
                 ProfileInput("固定补贴（元/月）", fixedAllowance) { fixedAllowance = it }
                 ProfileInput("固定奖金（元/月）", fixedBonus) { fixedBonus = it }
+
+                CustomFixedItemEditor(
+                    title = "自定义每月固定收入项目",
+                    items = customIncomes,
+                    onItemsChange = { customIncomes = it },
+                    addLabel = "添加自定义收入项目"
+                )
 
                 HorizontalDivider()
 
@@ -158,6 +187,31 @@ fun PersonalProfileDialog(
                                 return@Button
                             }
 
+                            fun buildItems(source: List<Pair<String, String>>, typeLabel: String): List<PersonalFixedItem>? {
+                                val result = mutableListOf<PersonalFixedItem>()
+                                source.forEach { (rawName, rawAmount) ->
+                                    val itemName = rawName.trim()
+                                    val amountText = rawAmount.trim().ifBlank { "0" }
+                                    if (itemName.isEmpty() && amountText == "0") return@forEach
+                                    if (itemName.isEmpty()) {
+                                        errorMessage = "${typeLabel}名称不能为空"
+                                        return null
+                                    }
+                                    val amount = amountText.toDoubleOrNull()
+                                    if (amount == null || !amount.isFinite() || amount < 0.0) {
+                                        errorMessage = "${typeLabel}「$itemName」的金额必须是非负数字"
+                                        return null
+                                    }
+                                    result += PersonalFixedItem(itemName, amount)
+                                }
+                                return result
+                            }
+
+                            val incomeItems = buildItems(customIncomes, "自定义收入项目")
+                                ?: return@Button
+                            val deductionItems = buildItems(customDeductions, "自定义扣款项目")
+                                ?: return@Button
+
                             onSave(
                                 PersonalProfileEntity(
                                     id = 1L,
@@ -170,6 +224,8 @@ fun PersonalProfileDialog(
                                     otherDeduction = numbers[3]!!,
                                     fixedAllowance = numbers[4]!!,
                                     fixedBonus = numbers[5]!!,
+                                    customIncomeJson = PersonalFixedItemCodec.encode(incomeItems),
+                                    customDeductionJson = PersonalFixedItemCodec.encode(deductionItems),
                                     notes = notes.trim(),
                                     updatedAt = System.currentTimeMillis()
                                 )
@@ -181,6 +237,67 @@ fun PersonalProfileDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CustomFixedItemEditor(
+    title: String,
+    items: List<Pair<String, String>>,
+    onItemsChange: (List<Pair<String, String>>) -> Unit,
+    addLabel: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            title,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        items.forEachIndexed { index, (itemName, amount) ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = itemName,
+                    onValueChange = { newValue ->
+                        onItemsChange(items.toMutableList().also { it[index] = newValue to amount })
+                    },
+                    label = { Text("项目名称", fontSize = 11.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1.3f),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                OutlinedTextField(
+                    value = amount,
+                    onValueChange = { newValue ->
+                        onItemsChange(items.toMutableList().also { it[index] = itemName to newValue })
+                    },
+                    label = { Text("金额/月", fontSize = 11.sp) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(0.8f),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                TextButton(
+                    onClick = {
+                        onItemsChange(items.toMutableList().also { it.removeAt(index) })
+                    }
+                ) {
+                    Text("删除", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                }
+            }
+        }
+
+        OutlinedButton(
+            onClick = { onItemsChange(items + ("" to "")) },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("+ $addLabel", fontSize = 13.sp)
         }
     }
 }

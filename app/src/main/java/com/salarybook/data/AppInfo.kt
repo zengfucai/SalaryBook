@@ -1,14 +1,15 @@
 package com.salarybook.data
 
 object AppInfo {
-    const val VERSION_CODE = 11
-    const val VERSION_NAME = "2.0"
+    const val VERSION_CODE = 12
+    const val VERSION_NAME = "2.1"
     const val DEVELOPER_EMAIL = "zengyu6239@gmail.com"
     const val ALIPAY_ACCOUNT = "19104916239"
 
     val CHANGELOG: List<String> = listOf(
-        "工资日历界面全新改版：渐变收入主卡片、三宫格月度统计、日历卡片分区与今日高亮，层次更清晰",
-        "工资报表文案简化：「个人档案固定项目」改为「固定项目」，「工时收入小计」改为「收入小计」，「工时扣款」改为「扣款」",
-        "同步清理已移除工资项目在记工时页面的关联代码，保持界面与配置一致"
+        "个人档案支持自定义每月固定收入、固定扣款项目，可添加、修改、删除，并自动同步到工资报表、工资条和备份",
+        "工资报表导出改为规范的企业工资报表格式：工资汇总表 + 每日工时明细表，全部为完整表格",
+        "薪资模式不再需要手动起名：界面统一直接显示工资类型（固定月薪制、底薪 + 加班费、时薪制、日薪制）",
+        "首页同步显示「当前薪资模式：底薪 + 加班费」等工资类型"
     )
 }

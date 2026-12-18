@@ -48,6 +48,7 @@ import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.domain.report.SalarySlipData
 import com.salarybook.domain.report.SalarySlipExporter
+import com.salarybook.domain.salary.salaryTypeName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -104,7 +105,7 @@ fun SalarySlipExportDialog(
     fun buildSlips(): List<SalarySlipData> {
         val months = selectedMonths.sorted().map { YearMonth.of(year, it) }
         return SalarySlipExporter.buildMonthlySlips(
-            profileName = activeProfile?.name ?: "未命名档案",
+            profileName = activeProfile?.let { salaryTypeName(it.salaryType) } ?: "未命名档案",
             personalProfile = personalProfile,
             months = months,
             records = records
@@ -129,7 +130,7 @@ fun SalarySlipExportDialog(
         val prefix = listOf(company, userName)
             .filter { it.isNotBlank() }
             .joinToString("_")
-            .ifBlank { activeProfile?.name ?: "工资条" }
+            .ifBlank { activeProfile?.let { salaryTypeName(it.salaryType) } ?: "工资条" }
             .replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_")
         return "${prefix}_工资条_${range}.${format.extension}"
     }

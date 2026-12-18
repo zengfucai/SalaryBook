@@ -27,6 +27,7 @@ import androidx.core.content.FileProvider
 import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.domain.report.ReportExporter
+import com.salarybook.domain.salary.salaryTypeName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -120,7 +121,7 @@ fun ReportScreen() {
 
     val reportData = remember(activeProfile?.name, startDate, endDate, periodRecords, personalProfile) {
         ReportExporter.buildData(
-            profileName = activeProfile?.name ?: "未命名档案",
+            profileName = activeProfile?.let { salaryTypeName(it.salaryType) } ?: "未命名档案",
             startDate = startDate,
             endDate = endDate,
             records = periodRecords,
@@ -134,7 +135,7 @@ fun ReportScreen() {
         val prefix = listOf(company, userName)
             .filter { it.isNotBlank() }
             .joinToString("_")
-            .ifBlank { activeProfile?.name ?: "工资报表" }
+            .ifBlank { activeProfile?.let { salaryTypeName(it.salaryType) } ?: "工资报表" }
             .replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_")
         return "${prefix}_${startDate}_${endDate}.${format.extension}"
     }
@@ -276,7 +277,7 @@ fun ReportScreen() {
         Spacer(Modifier.height(6.dp))
 
         Text(
-            text = activeProfile?.name ?: "暂无薪资模式",
+            text = activeProfile?.let { salaryTypeName(it.salaryType) } ?: "暂无薪资模式",
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -452,7 +453,9 @@ fun ReportScreen() {
                     totals.fixedBonus, totals.fixedAllowance,
                     totals.socialSecurity, totals.housingFund,
                     totals.annuity, totals.otherFixedDeduction
-                ).any { showIfPositive(it) }
+                ).any { showIfPositive(it) } ||
+                        totals.extraIncomeItems.isNotEmpty() ||
+                        totals.extraDeductionItems.isNotEmpty()
                 if (hasFixedItems) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -468,6 +471,12 @@ fun ReportScreen() {
                     if (showIfPositive(totals.housingFund)) ReportItem("公积金", "-¥ ${money(totals.housingFund)}")
                     if (showIfPositive(totals.annuity)) ReportItem("年金", "-¥ ${money(totals.annuity)}")
                     if (showIfPositive(totals.otherFixedDeduction)) ReportItem("其他固定扣款", "-¥ ${money(totals.otherFixedDeduction)}")
+                    totals.extraIncomeItems.forEach { (name, amount) ->
+                        if (showIfPositive(amount)) ReportItem(name, "+¥ ${money(amount)}")
+                    }
+                    totals.extraDeductionItems.forEach { (name, amount) ->
+                        if (showIfPositive(amount)) ReportItem(name, "-¥ ${money(amount)}")
+                    }
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
