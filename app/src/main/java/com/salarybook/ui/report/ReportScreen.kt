@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.SalaryDatabase
@@ -84,6 +87,7 @@ fun ReportScreen() {
     var anchorDate by remember { mutableStateOf(LocalDate.now()) }
     var showPeriodPicker by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var showPreview by remember { mutableStateOf(false) }
     var exportMessage by remember { mutableStateOf("") }
     var exportedFile by remember { mutableStateOf<ExportedFile?>(null) }
 
@@ -538,6 +542,16 @@ fun ReportScreen() {
 
         Spacer(Modifier.height(18.dp))
 
+        OutlinedButton(
+            onClick = { showPreview = true },
+            enabled = activeProfile != null && periodRecords.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("预览报表")
+        }
+
+        Spacer(Modifier.height(10.dp))
+
         Button(
             onClick = { showExportDialog = true },
             enabled = activeProfile != null && periodRecords.isNotEmpty(),
@@ -586,6 +600,18 @@ fun ReportScreen() {
             onConfirm = { picked ->
                 anchorDate = picked
                 showPeriodPicker = false
+            }
+        )
+    }
+
+    if (showPreview) {
+        ReportPreviewDialog(
+            data = reportData,
+            periodTitle = periodLabel(period, anchorDate),
+            onDismiss = { showPreview = false },
+            onExport = {
+                showPreview = false
+                showExportDialog = true
             }
         )
     }
@@ -900,4 +926,284 @@ private fun money(value: Double): String {
 
 private fun hours(minutes: Int): String {
     return String.format(Locale.CHINA, "%.1f", minutes / 60.0)
+}
+@Composable
+private fun ReportPreviewDialog(
+    data: com.salarybook.domain.report.ReportExportData,
+    periodTitle: String,
+    onDismiss: () -> Unit,
+    onExport: () -> Unit
+) {
+    val t = data.totals
+    val incomeItems = ReportExporter.incomeBreakdown(data)
+    val deductionItems = ReportExporter.deductionBreakdown(data)
+    val pairCount = maxOf(incomeItems.size, deductionItems.size)
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 16.dp)
+                .heightIn(max = 760.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text("报表预览", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "职工工资报表 · 预览内容与导出文件一致",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = onDismiss) { Text("关闭") }
+                }
+
+                HorizontalDivider()
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // 抬头
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            data.company.ifBlank { "工资报表" },
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text("职工工资报表", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            listOf(
+                                "姓名：${data.personalName.ifBlank { data.profileName }}",
+                                "岗位：${data.jobTitle.ifBlank { "-" }}",
+                                "期间：${data.startDate} 至 ${data.endDate}（$periodTitle）"
+                            ).joinToString("    "),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    // 一、工资汇总表
+                    Text("一、工资汇总表", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(10.dp)) {
+                            Row(Modifier.fillMaxWidth()) {
+                                PreviewHeaderCell("收入项目", Modifier.weight(1f))
+                                PreviewHeaderCell("金额（元）", Modifier.weight(1f), TextAlign.End)
+                                PreviewHeaderCell("扣款项目", Modifier.weight(1f))
+                                PreviewHeaderCell("金额（元）", Modifier.weight(1f), TextAlign.End)
+                            }
+                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                            repeat(pairCount) { index ->
+                                val income = incomeItems.getOrNull(index)
+                                val deduct = deductionItems.getOrNull(index)
+                                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                    PreviewCell(income?.first ?: "", Modifier.weight(1f))
+                                    PreviewCell(
+                                        income?.let { "¥${money(it.second)}" } ?: "",
+                                        Modifier.weight(1f), TextAlign.End
+                                    )
+                                    PreviewCell(deduct?.first ?: "", Modifier.weight(1f))
+                                    PreviewCell(
+                                        deduct?.let { "¥${money(it.second)}" } ?: "",
+                                        Modifier.weight(1f), TextAlign.End
+                                    )
+                                }
+                            }
+                            HorizontalDivider(Modifier.padding(vertical = 5.dp))
+                            Row(Modifier.fillMaxWidth()) {
+                                PreviewCell(
+                                    "应发合计",
+                                    Modifier.weight(1f),
+                                    bold = true
+                                )
+                                PreviewCell(
+                                    "¥${money(t.grossPay)}",
+                                    Modifier.weight(1f), TextAlign.End, bold = true
+                                )
+                                PreviewCell(
+                                    "扣款合计",
+                                    Modifier.weight(1f),
+                                    bold = true
+                                )
+                                PreviewCell(
+                                    "¥${money(t.deduction + t.fixedDeductionTotal)}",
+                                    Modifier.weight(1f), TextAlign.End, bold = true
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("实发工资", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(
+                                    "¥${money(t.netPay)}",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+
+                    // 二、每日工时明细
+                    Text("二、每日工时明细", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .padding(10.dp)
+                        ) {
+                            Row {
+                                PreviewHeaderCell("日期", Modifier.width(84.dp))
+                                PreviewHeaderCell("正常工时", Modifier.width(66.dp), TextAlign.End)
+                                PreviewHeaderCell("加班工时", Modifier.width(66.dp), TextAlign.End)
+                                PreviewHeaderCell("基本工资", Modifier.width(78.dp), TextAlign.End)
+                                PreviewHeaderCell("加班费", Modifier.width(72.dp), TextAlign.End)
+                                PreviewHeaderCell("绩效提成", Modifier.width(74.dp), TextAlign.End)
+                                PreviewHeaderCell("奖金补贴", Modifier.width(74.dp), TextAlign.End)
+                                PreviewHeaderCell("扣款", Modifier.width(66.dp), TextAlign.End)
+                                PreviewHeaderCell("当日工资", Modifier.width(82.dp), TextAlign.End)
+                                PreviewHeaderCell("备注", Modifier.width(90.dp))
+                            }
+                            HorizontalDivider(Modifier.padding(vertical = 5.dp))
+                            data.rows.forEach { row ->
+                                val overtimeMinutes = row.weekdayOvertimeMinutes +
+                                        row.restDayOvertimeMinutes + row.holidayOvertimeMinutes
+                                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                    PreviewCell("${row.workDate} ${row.weekday}", Modifier.width(84.dp))
+                                    PreviewCell(hours(row.normalMinutes), Modifier.width(66.dp), TextAlign.End)
+                                    PreviewCell(hours(overtimeMinutes), Modifier.width(66.dp), TextAlign.End)
+                                    PreviewCell(money(row.normalPay), Modifier.width(78.dp), TextAlign.End)
+                                    PreviewCell(money(row.overtimePay), Modifier.width(72.dp), TextAlign.End)
+                                    PreviewCell(money(row.pieceAndCommission), Modifier.width(74.dp), TextAlign.End)
+                                    PreviewCell(money(row.bonusAndAllowance), Modifier.width(74.dp), TextAlign.End)
+                                    PreviewCell(money(row.deduction), Modifier.width(66.dp), TextAlign.End)
+                                    PreviewCell(money(row.totalPay), Modifier.width(82.dp), TextAlign.End, bold = true)
+                                    PreviewCell(row.notes.ifBlank { "-" }, Modifier.width(90.dp))
+                                }
+                            }
+                            HorizontalDivider(Modifier.padding(vertical = 5.dp))
+                            Row(Modifier.fillMaxWidth()) {
+                                PreviewCell("合计", Modifier.width(84.dp), bold = true)
+                                PreviewCell(hours(t.normalMinutes), Modifier.width(66.dp), TextAlign.End, bold = true)
+                                PreviewCell(
+                                    hours(
+                                        t.weekdayOvertimeMinutes + t.restDayOvertimeMinutes +
+                                                t.holidayOvertimeMinutes
+                                    ),
+                                    Modifier.width(66.dp), TextAlign.End, bold = true
+                                )
+                                PreviewCell(money(t.normalPay), Modifier.width(78.dp), TextAlign.End, bold = true)
+                                PreviewCell(money(t.overtimePay), Modifier.width(72.dp), TextAlign.End, bold = true)
+                                PreviewCell(money(t.pieceAndCommission), Modifier.width(74.dp), TextAlign.End, bold = true)
+                                PreviewCell(money(t.bonusAndAllowance), Modifier.width(74.dp), TextAlign.End, bold = true)
+                                PreviewCell(money(t.deduction), Modifier.width(66.dp), TextAlign.End, bold = true)
+                                PreviewCell(money(t.recordGrossPay - t.deduction), Modifier.width(82.dp), TextAlign.End, bold = true)
+                                PreviewCell("", Modifier.width(90.dp))
+                            }
+                        }
+                    }
+
+                    Text(
+                        "注：固定项目（社保、公积金、年金、固定奖金/补贴、自定义项目）已按有工时记录的月份计入工资汇总表；表格可左右滑动查看完整列。",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                HorizontalDivider()
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("返回")
+                    }
+                    Button(
+                        onClick = onExport,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("去导出")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewHeaderCell(
+    text: String,
+    modifier: Modifier,
+    align: TextAlign = TextAlign.Start
+) {
+    Text(
+        text = text,
+        modifier = modifier,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = align,
+        maxLines = 2
+    )
+}
+
+@Composable
+private fun PreviewCell(
+    text: String,
+    modifier: Modifier,
+    align: TextAlign = TextAlign.Start,
+    bold: Boolean = false
+) {
+    Text(
+        text = text,
+        modifier = modifier,
+        fontSize = 11.sp,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+        textAlign = align,
+        maxLines = 2
+    )
 }

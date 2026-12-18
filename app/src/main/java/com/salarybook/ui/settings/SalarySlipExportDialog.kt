@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -24,10 +25,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -101,6 +105,7 @@ fun SalarySlipExportDialog(
     var format by remember { mutableStateOf(SlipFormat.PDF) }
     var errorMessage by remember { mutableStateOf("") }
     var exportedFile by remember { mutableStateOf<ExportedSlipFile?>(null) }
+    var showPreview by remember { mutableStateOf(false) }
 
     fun buildSlips(): List<SalarySlipData> {
         val months = selectedMonths.sorted().map { YearMonth.of(year, it) }
@@ -420,6 +425,20 @@ fun SalarySlipExportDialog(
                     }
                 }
 
+                OutlinedButton(
+                    onClick = {
+                        errorMessage = ""
+                        if (selectedMonths.isEmpty()) {
+                            errorMessage = "请至少选择一个月"
+                        } else {
+                            showPreview = true
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("预览工资条")
+                }
+
                 if (errorMessage.isNotBlank()) {
                     Text(
                         errorMessage,
@@ -454,6 +473,17 @@ fun SalarySlipExportDialog(
         }
     }
 
+    if (showPreview) {
+        SalarySlipPreviewDialog(
+            slips = buildSlips(),
+            onDismiss = { showPreview = false },
+            onExport = {
+                showPreview = false
+                launchExport()
+            }
+        )
+    }
+
     exportedFile?.let { info ->
         AlertDialog(
             onDismissRequest = { exportedFile = null },
@@ -474,6 +504,229 @@ fun SalarySlipExportDialog(
                     Text("分享")
                 }
             }
+        )
+    }
+}
+@Composable
+private fun SalarySlipPreviewDialog(
+    slips: List<SalarySlipData>,
+    onDismiss: () -> Unit,
+    onExport: () -> Unit
+) {
+    val moneyFmt = { value: Double ->
+        if (value < 0) "-" + String.format(Locale.CHINA, "%,.2f", -value)
+        else String.format(Locale.CHINA, "%,.2f", value)
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 16.dp)
+                .heightIn(max = 760.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text("工资条预览", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "共 ${slips.size} 张 · 预览内容与导出文件一致",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = onDismiss) { Text("关闭") }
+                }
+
+                HorizontalDivider()
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    slips.forEach { slip ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    if (slip.company.isNotBlank()) {
+                                        Text(
+                                            slip.company,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                    Text(
+                                        "工资明细单（${slip.monthLabel}）",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        "姓名：${slip.name.ifBlank { "-" }}    岗位：${slip.jobTitle.ifBlank { "-" }}",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+
+                                HorizontalDivider()
+
+                                Text(
+                                    "应发项目",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                listOf(
+                                    "基本工资" to slip.basicPay,
+                                    "绩效工资" to slip.performancePay,
+                                    "奖金" to slip.bonus,
+                                    "补贴" to slip.allowance,
+                                    "加班工资" to slip.overtimePay,
+                                    "其他应发" to slip.otherIncome
+                                ).filter { it.second != 0.0 || it.first == "基本工资" }
+                                    .forEach { (label, amount) ->
+                                        SlipPreviewRow(label, "¥${moneyFmt(amount)}")
+                                    }
+                                slip.extraIncomeItems.forEach { (name, amount) ->
+                                    SlipPreviewRow(
+                                        "  其中：$name",
+                                        "¥${moneyFmt(amount)}",
+                                        subtle = true
+                                    )
+                                }
+                                SlipPreviewRow("应发工资合计", "¥${moneyFmt(slip.grossPay)}", bold = true)
+
+                                HorizontalDivider()
+
+                                Text(
+                                    "应扣项目",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                listOf(
+                                    "社保" to slip.socialSecurity,
+                                    "公积金" to slip.housingFund,
+                                    "年金" to slip.annuity,
+                                    "其他扣款" to slip.otherDeduction
+                                ).filter { it.second != 0.0 }
+                                    .forEach { (label, amount) ->
+                                        SlipPreviewRow(label, "¥${moneyFmt(amount)}")
+                                    }
+                                slip.extraDeductionItems.forEach { (name, amount) ->
+                                    SlipPreviewRow(
+                                        "  其中：$name",
+                                        "¥${moneyFmt(amount)}",
+                                        subtle = true
+                                    )
+                                }
+                                SlipPreviewRow(
+                                    "应扣工资合计",
+                                    "¥${moneyFmt(slip.totalDeduction)}",
+                                    bold = true
+                                )
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("实发工资", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "¥${moneyFmt(slip.netPay)}",
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("返回")
+                    }
+                    Button(
+                        onClick = onExport,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("去导出")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SlipPreviewRow(
+    label: String,
+    value: String,
+    bold: Boolean = false,
+    subtle: Boolean = false
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            label,
+            fontSize = if (subtle) 10.sp else 12.sp,
+            color = if (subtle) MaterialTheme.colorScheme.onSurfaceVariant
+            else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal
+        )
+        Text(
+            value,
+            fontSize = if (subtle) 10.sp else 12.sp,
+            color = if (subtle) MaterialTheme.colorScheme.onSurfaceVariant
+            else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal
         )
     }
 }
