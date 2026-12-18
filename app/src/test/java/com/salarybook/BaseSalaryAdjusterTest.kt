@@ -4,6 +4,7 @@ import com.salarybook.data.local.WorkRecordEntity
 import com.salarybook.domain.report.ReportExporter
 import com.salarybook.domain.report.SalarySlipExporter
 import com.salarybook.domain.salary.BaseSalaryAdjuster
+import com.salarybook.domain.salary.ChineseHolidayCalendar
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.DayOfWeek
@@ -82,7 +83,7 @@ class BaseSalaryAdjusterTest {
     }
 
     @Test
-    fun currentMonth_partialAttendance_keepsProratedPreview() {
+    fun currentMonth_partialAttendance_deductsOnlyElapsedMissingDays() {
         val records = listOf(
             record(1, "2026-12-16"),
             record(2, "2026-12-17"),
@@ -91,7 +92,48 @@ class BaseSalaryAdjusterTest {
 
         val adjusted = BaseSalaryAdjuster.adjustAll(records, LocalDate.of(2026, 12, 18))
 
-        assertEquals(328.29, adjusted.sumOf { it.normalPay }, 0.001)
+        // 截至 12-18 共 14 个应出勤工作日（含已打卡的今天），缺 11 天
+        assertEquals(1176.27, adjusted.sumOf { it.normalPay }, 0.001)
+    }
+
+    @Test
+    fun currentMonth_fullElapsedAttendance_paysFullBaseBeforeMonthEnds() {
+        val today = LocalDate.of(2026, 12, 18)
+        val elapsed = (1..17).map { LocalDate.of(2026, 12, it) }
+            .filter { it.dayOfWeek != DayOfWeek.SATURDAY && it.dayOfWeek != DayOfWeek.SUNDAY }
+        val records = elapsed.mapIndexed { index, date ->
+            record(index + 1L, date.toString())
+        }
+
+        // 今天还没录工时，不把今天算缺勤
+        val beforeToday = BaseSalaryAdjuster.adjustAll(records, today)
+        assertEquals(2380.0, beforeToday.sumOf { it.normalPay }, 0.001)
+
+        // 今天录了工时后仍为满勤
+        val withToday = BaseSalaryAdjuster.adjustAll(
+            records + record(99, "2026-12-18"),
+            today
+        )
+        assertEquals(2380.0, withToday.sumOf { it.normalPay }, 0.001)
+    }
+
+    @Test
+    fun statutoryHolidayWeekdays_areExcludedFromExpectedAttendance() {
+        val holidays = listOf(
+            "2026-10-01", "2026-10-02", "2026-10-05",
+            "2026-10-06", "2026-10-07"
+        )
+        assertEquals(true, ChineseHolidayCalendar.isStatutoryHoliday(LocalDate.of(2026, 10, 5)))
+        assertEquals(false, ChineseHolidayCalendar.isStatutoryHoliday(LocalDate.of(2026, 10, 8)))
+
+        val workdays = weekdaysOf(2026, 10).filter { it.toString() !in holidays }
+        val records = workdays.mapIndexed { index, date ->
+            record(index + 1L, date.toString())
+        }
+
+        val adjusted = BaseSalaryAdjuster.adjustAll(records, LocalDate.of(2026, 11, 10))
+
+        assertEquals(2380.0, adjusted.sumOf { it.normalPay }, 0.001)
     }
 
     @Test

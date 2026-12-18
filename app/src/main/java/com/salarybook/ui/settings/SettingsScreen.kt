@@ -801,7 +801,7 @@ private fun ProfileEditorDialog(
                         }
 
                         Text(
-                            "满勤按全额底薪计算，缺勤按设置的分摊天数折算扣减；工作日、休息日和法定节假日加班费另计。",
+                            "满勤按全额底薪计算，缺勤按设置的分摊天数折算扣减（法定节假日不计缺勤）；工作日、休息日和法定节假日加班费另计。",
                             fontSize = 12.sp,
                             color = SettingsSecondary)
                     }
