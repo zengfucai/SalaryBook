@@ -109,14 +109,42 @@ class ReportExporterTest {
             records = listOf(record),
             personalProfile = personal
         )
-        // 3 个月：固定项目按 3 倍累计
-        assertTrue(kotlin.math.abs(quarterData.totals.fixedBonus - 240.0) < 0.001)
-        assertTrue(kotlin.math.abs(quarterData.totals.socialSecurity - 1200.0) < 0.001)
-        assertTrue(kotlin.math.abs(quarterData.totals.netPay - (-80.0 + 390.0 - 2130.0)) < 0.001)
+        // 季度期间只有 12 月有工时记录，固定项目只按有记录的 1 个月计入
+        assertTrue(kotlin.math.abs(quarterData.totals.fixedMonths - 1) < 0.001)
+        assertTrue(kotlin.math.abs(quarterData.totals.fixedBonus - 80.0) < 0.001)
+        assertTrue(kotlin.math.abs(quarterData.totals.socialSecurity - 400.0) < 0.001)
+        assertTrue(kotlin.math.abs(quarterData.totals.netPay - (-80.0 + 130.0 - 710.0)) < 0.001)
 
         val csv = String(ReportExporter.buildCsv(quarterData), Charsets.UTF_8)
-        assertTrue(csv.contains("社保（3个月）"))
+        assertTrue(csv.contains("社保（1个月）"))
         assertTrue(csv.contains("实发工资合计"))
+
+        // 季度内 10 月、12 月都有工时记录，固定项目按 2 个月计入
+        val secondRecord = record.copy(
+            id = 2,
+            workDate = "2026-10-15"
+        )
+        val multiMonth = ReportExporter.buildData(
+            profileName = "测试档案",
+            startDate = LocalDate.of(2026, 10, 1),
+            endDate = LocalDate.of(2026, 12, 31),
+            records = listOf(record, secondRecord),
+            personalProfile = personal
+        )
+        assertTrue(kotlin.math.abs(multiMonth.totals.fixedMonths - 2) < 0.001)
+        assertTrue(kotlin.math.abs(multiMonth.totals.socialSecurity - 800.0) < 0.001)
+
+        // 没有任何工时记录时，不计入个人档案固定项目
+        val empty = ReportExporter.buildData(
+            profileName = "测试档案",
+            startDate = LocalDate.of(2026, 12, 1),
+            endDate = LocalDate.of(2026, 12, 31),
+            records = emptyList(),
+            personalProfile = personal
+        )
+        assertTrue(empty.totals.fixedMonths == 0)
+        assertTrue(empty.totals.socialSecurity == 0.0)
+        assertTrue(empty.totals.netPay == 0.0)
     }
 
     private fun readAndValidateZip(bytes: ByteArray): Set<String> {

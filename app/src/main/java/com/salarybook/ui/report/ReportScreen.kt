@@ -402,9 +402,11 @@ fun ReportScreen() {
 
                 Text(
                     text = "${periodLabel(period, anchorDate)} · $startDate 至 $endDate" +
-                            if (personalProfile != null) {
+                            if (personalProfile != null && fixedMonths > 0) {
                                 "\n个人档案已联动：社保 ${money(totals.socialSecurity)} / 公积金 ${money(totals.housingFund)} / 年金 ${money(totals.annuity)}" +
-                                        "（按 $fixedMonths 个月计入）"
+                                        "（按有工时记录的 $fixedMonths 个月计入）"
+                            } else if (personalProfile != null) {
+                                "\n当前期间暂无工时记录，个人档案固定项目暂不计入"
                             } else {
                                 "\n尚未填写个人档案，前往「我的 → 个人档案」填写后自动计入"
                             },

@@ -82,7 +82,7 @@ object ReportExporter {
     ): ReportExportData {
         val rows = buildRows(records)
         val baseTotals = buildTotals(rows)
-        val months = if (personalProfile == null) 0 else monthCount(startDate, endDate)
+        val months = if (personalProfile == null) 0 else recordMonthCount(records, startDate, endDate)
 
         val fixedBonus = (personalProfile?.fixedBonus ?: 0.0) * months
         val fixedAllowance = (personalProfile?.fixedAllowance ?: 0.0) * months
@@ -123,11 +123,21 @@ object ReportExporter {
         )
     }
 
-    private fun monthCount(startDate: LocalDate, endDate: LocalDate): Int {
+    /**
+     * 只统计期间内确实有工时记录的月份：没有工作记录的月份不计入个人档案固定项目。
+     */
+    private fun recordMonthCount(
+        records: List<WorkRecordEntity>,
+        startDate: LocalDate,
+        endDate: LocalDate
+    ): Int {
         if (endDate.isBefore(startDate)) return 0
-        val start = YearMonth.from(startDate)
-        val end = YearMonth.from(endDate)
-        return (end.year - start.year) * 12 + (end.monthValue - start.monthValue) + 1
+        return records.mapNotNull { record ->
+            val date = runCatching { LocalDate.parse(record.workDate) }.getOrNull()
+                ?: return@mapNotNull null
+            if (date.isBefore(startDate) || date.isAfter(endDate)) null
+            else YearMonth.from(date)
+        }.distinct().size
     }
 
     /** 个人档案固定项目汇总行，供各导出格式统一展示。 */
