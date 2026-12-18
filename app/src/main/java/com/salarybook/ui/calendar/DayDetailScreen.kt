@@ -43,10 +43,14 @@ import androidx.compose.ui.unit.dp
 import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.local.WorkRecordEntity
+import com.salarybook.domain.salary.BaseSalaryAdjuster
+import com.salarybook.domain.salary.ChineseHolidayCalendar
 import com.salarybook.ui.record.RecordScreen
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
 /**
@@ -81,6 +85,30 @@ fun DayDetailScreen(
         }.toSet()
     }
     val isRestDay = date in restDateSet
+
+    val absentDays by repository.getAllAbsentDays()
+        .collectAsState(initial = emptyList())
+    val absentDateSet = remember(absentDays) {
+        absentDays.mapNotNull {
+            runCatching { LocalDate.parse(it.workDate) }.getOrNull()
+        }.toSet()
+    }
+    val isManualAbsent = date in absentDateSet
+    val isScheduledWorkday = date.dayOfWeek != DayOfWeek.SATURDAY &&
+            date.dayOfWeek != DayOfWeek.SUNDAY &&
+            !ChineseHolidayCalendar.isStatutoryHoliday(date)
+    val today = LocalDate.now()
+    val countedMissingDates = remember(records, date, today, restDateSet, absentDateSet) {
+        BaseSalaryAdjuster.missingDates(
+            records = records,
+            month = YearMonth.from(date),
+            today = today,
+            restDays = restDateSet,
+            absentDays = absentDateSet
+        )
+    }
+    val isAutoAbsent = date in countedMissingDates && !isManualAbsent
+    val isAbsent = isManualAbsent || isAutoAbsent
 
     val rawRecord = records.firstOrNull { it.workDate == date.toString() }
     // 单日详情展示当天实际工资，不把整月底薪重算结果摊到某一天
@@ -217,6 +245,82 @@ fun DayDetailScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("标记为休息日")
+                        }
+                    }
+                }
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val absentTitle = when {
+                        record != null -> "当天已有工作记录"
+                        !isScheduledWorkday && !isManualAbsent -> "非应出勤工作日"
+                        isManualAbsent -> "这一天已标记为缺勤"
+                        isAutoAbsent -> "这一天已按缺勤扣减底薪"
+                        else -> "手动缺勤"
+                    }
+                    Text(
+                        absentTitle,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    val absentDescription = when {
+                        record != null -> "已有工作记录，不会按缺勤重复扣减底薪。"
+                        !isScheduledWorkday && !isManualAbsent ->
+                            "周末或法定节假日不参与底薪缺勤扣减，无需标记缺勤。"
+                        isManualAbsent && date.isAfter(today) ->
+                            "日历会显示红色“缺”标识，到该日期后底薪满勤计算会扣减一天工资。"
+                        isManualAbsent ->
+                            "日历会显示红色“缺”标识，底薪满勤计算会按缺勤扣减一天工资。"
+                        isAutoAbsent ->
+                            "这一天未录入工时，底薪已按缺勤扣减；如属正常休息可改为标记休息日。"
+                        isRestDay ->
+                            "当前已标记为休息日；如改为标记缺勤，将取消休息日标记并按缺勤扣减底薪。"
+                        else ->
+                            "如果这天未出勤，可手动标记为缺勤，日历会显示红色“缺”标识并扣减一天底薪。"
+                    }
+                    Text(
+                        absentDescription,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (record == null && isScheduledWorkday && (isManualAbsent || !isAutoAbsent)) {
+                        val toggleAbsentDay: () -> Unit = {
+                            scope.launch {
+                                try {
+                                    repository.setAbsentDay(date.toString(), !isManualAbsent)
+                                } catch (_: Exception) {
+                                }
+                            }
+                        }
+                        if (isManualAbsent) {
+                            Button(
+                                onClick = toggleAbsentDay,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFFD64545),
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Text("取消缺勤标记", fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = toggleAbsentDay,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = Color(0xFFD64545)
+                                )
+                            ) {
+                                Text("标记为缺勤")
+                            }
                         }
                     }
                 }

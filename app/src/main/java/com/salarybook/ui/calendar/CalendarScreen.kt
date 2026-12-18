@@ -25,6 +25,7 @@ import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.WorkRecordEntity
 import com.salarybook.domain.report.ReportExporter
+import com.salarybook.domain.salary.BaseSalaryAdjuster
 import com.salarybook.domain.salary.WorkSegment
 import com.salarybook.domain.salary.WorkSegmentJson
 import kotlinx.coroutines.flow.flowOf
@@ -60,6 +61,14 @@ fun CalendarScreen(
         }.toSet()
     }
 
+    val absentDays by repository.getAllAbsentDays()
+        .collectAsState(initial = emptyList())
+    val absentDateSet = remember(absentDays) {
+        absentDays.mapNotNull {
+            runCatching { LocalDate.parse(it.workDate) }.getOrNull()
+        }.toSet()
+    }
+
     var displayedMonth by remember {
         mutableStateOf(YearMonth.now())
     }
@@ -70,8 +79,10 @@ fun CalendarScreen(
         }
     }
 
+    val today = LocalDate.now()
+
     val monthReport = remember(
-        activeProfile?.salaryType, displayedMonth, monthRecords, personalProfile, restDateSet
+        activeProfile?.salaryType, displayedMonth, monthRecords, personalProfile, restDateSet, absentDateSet
     ) {
         ReportExporter.buildData(
             profileName = activeProfile?.let {
@@ -81,12 +92,25 @@ fun CalendarScreen(
             endDate = displayedMonth.atEndOfMonth(),
             records = monthRecords,
             personalProfile = personalProfile,
-            restDays = restDateSet
+            restDays = restDateSet,
+            absentDays = absentDateSet
         )
     }
     val totalPay = monthReport.totals.netPay
     // 单日格子只展示当天实际底薪与加班费；底薪缺勤重算只用于月度汇总
     val displayMonthRecords = monthRecords
+    val absentDisplayDates = remember(monthRecords, displayedMonth, today, restDateSet, absentDateSet) {
+        BaseSalaryAdjuster.missingDates(
+            records = monthRecords,
+            month = displayedMonth,
+            today = today,
+            restDays = restDateSet,
+            absentDays = absentDateSet
+        ) + absentDateSet.filter { absentDate ->
+            YearMonth.from(absentDate) == displayedMonth &&
+                    monthRecords.none { it.workDate == absentDate.toString() }
+        }
+    }
     val workDays = monthRecords.map { it.workDate }.distinct().size
 
     val totalMinutes = monthRecords.sumOf {
@@ -103,7 +127,6 @@ fun CalendarScreen(
         0.0
     }
 
-    val today = LocalDate.now()
     val isCurrentMonth = displayedMonth == YearMonth.now()
     val monthLabel = displayedMonth.format(DateTimeFormatter.ofPattern("yyyy年MM月"))
 
@@ -363,6 +386,7 @@ fun CalendarScreen(
                                         record = record,
                                         isToday = date == today,
                                         isRestDay = date in restDateSet,
+                                        isAbsent = date in absentDisplayDates,
                                         onClick = {
                                             onOpenDay(date)
                                         },
@@ -436,6 +460,24 @@ fun CalendarScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(
+                                        AbsentDayAccent,
+                                        RoundedCornerShape(50)
+                                    )
+                            )
+                            Text(
+                                "缺勤",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -486,6 +528,7 @@ private fun MonthStatCard(
 }
 
 private val RestDayAccent = Color(0xFFE67E22)
+private val AbsentDayAccent = Color(0xFFD64545)
 
 @Composable
 private fun CalendarDayCell(
@@ -493,12 +536,14 @@ private fun CalendarDayCell(
     record: WorkRecordEntity?,
     isToday: Boolean,
     isRestDay: Boolean,
+    isAbsent: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isWeekend = date.dayOfWeek.value == 6 || date.dayOfWeek.value == 7
     val background = when {
         isRestDay -> RestDayAccent.copy(alpha = 0.18f)
+        isAbsent -> AbsentDayAccent.copy(alpha = 0.14f)
         record != null -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
         isToday -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.10f)
         isWeekend -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
@@ -506,6 +551,7 @@ private fun CalendarDayCell(
     }
     val borderColor = when {
         isRestDay -> RestDayAccent
+        isAbsent -> AbsentDayAccent
         isToday -> MaterialTheme.colorScheme.secondary
         record != null -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
         else -> Color.Transparent
@@ -533,10 +579,11 @@ private fun CalendarDayCell(
                 Text(
                     date.dayOfMonth.toString(),
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (isToday || record != null || isRestDay) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = if (isToday || record != null || isRestDay || isAbsent) FontWeight.Bold else FontWeight.Normal,
                     color = when {
                         isToday -> MaterialTheme.colorScheme.secondary
                         isRestDay -> Color(0xFFB45309)
+                        isAbsent -> AbsentDayAccent
                         isWeekend -> MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
                         else -> MaterialTheme.colorScheme.onSurface
                     }
@@ -596,6 +643,21 @@ private fun CalendarDayCell(
                     ) {
                         Text(
                             "休息日",
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            color = Color.White,
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                } else if (isAbsent) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = AbsentDayAccent
+                    ) {
+                        Text(
+                            "缺勤",
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             color = Color.White,
                             fontSize = 9.sp,

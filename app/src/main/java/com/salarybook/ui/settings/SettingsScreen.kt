@@ -408,7 +408,7 @@ fun SettingsScreen(
 
             SettingItem(
                 title = "数据备份",
-                description = "将薪资模式、个人档案、工时记录、时段模板和休息日标记导出为 JSON 文件",
+                description = "将薪资模式、个人档案、工时记录、时段模板、休息日和缺勤标记导出为 JSON 文件",
                 onClick = {
                     val timestamp = LocalDateTime.now().format(
                         DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
@@ -481,7 +481,7 @@ fun SettingsScreen(
             title = { Text("确认恢复数据") },
             text = {
                 Text(
-                    "恢复备份会覆盖当前的全部薪资模式、个人档案、工时记录、时段模板和休息日标记，且无法撤销。\n\n确定要继续吗？"
+                    "恢复备份会覆盖当前的全部薪资模式、个人档案、工时记录、时段模板、休息日和缺勤标记，且无法撤销。\n\n确定要继续吗？"
                 )
             },
             confirmButton = {

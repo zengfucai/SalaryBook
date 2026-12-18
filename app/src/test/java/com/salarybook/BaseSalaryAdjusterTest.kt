@@ -97,6 +97,92 @@ class BaseSalaryAdjusterTest {
     }
 
     @Test
+    fun manualAbsentToday_deductsOneDailyRate() {
+        val records = listOf(
+            record(1, "2026-12-16"),
+            record(2, "2026-12-17")
+        )
+        val today = LocalDate.of(2026, 12, 18)
+        val withoutMark = BaseSalaryAdjuster.adjustAll(records, today)
+        val withMark = BaseSalaryAdjuster.adjustAll(
+            records = records,
+            today = today,
+            absentDays = setOf(today)
+        )
+
+        // 今天尚未录工时原本不算缺勤；手动标记缺勤后扣减一天
+        assertEquals(1176.27, withoutMark.sumOf { it.normalPay }, 0.001)
+        assertEquals(1066.84, withMark.sumOf { it.normalPay }, 0.001)
+    }
+
+    @Test
+    fun manualAbsentFutureDay_isDeductedOnlyAfterDateArrives() {
+        val records = listOf(
+            record(1, "2026-12-16"),
+            record(2, "2026-12-17")
+        )
+        val tomorrow = LocalDate.of(2026, 12, 18)
+        val adjusted = BaseSalaryAdjuster.adjustAll(
+            records = records,
+            today = LocalDate.of(2026, 12, 17),
+            absentDays = setOf(tomorrow)
+        )
+
+        // 12-17 当天已出勤，截至 12-17 无缺勤吗？1-15 共 11 个工作日缺勤
+        assertEquals(1176.27, adjusted.sumOf { it.normalPay }, 0.001)
+    }
+
+    @Test
+    fun missingDates_includesAutomaticAndManualAbsence_andRespectsRestDays() {
+        val records = listOf(
+            record(1, "2026-12-16"),
+            record(2, "2026-12-17")
+        )
+        val today = LocalDate.of(2026, 12, 18)
+        val rest = LocalDate.of(2026, 12, 15)
+
+        val missing = BaseSalaryAdjuster.missingDates(
+            records = records,
+            month = java.time.YearMonth.of(2026, 12),
+            today = today,
+            restDays = setOf(rest),
+            absentDays = setOf(today)
+        )
+
+        assertEquals(true, today in missing)
+        assertEquals(false, rest in missing)
+        assertEquals(false, LocalDate.of(2026, 12, 16) in missing)
+        assertEquals(11, missing.size) // 原 12 个缺勤工作日，去掉休息日后 11 个，含手动缺勤的今天
+    }
+
+    @Test
+    fun reportAndSlip_receiveManualAbsentDays() {
+        val records = listOf(
+            record(1, "2026-12-16"),
+            record(2, "2026-12-17")
+        )
+        val today = LocalDate.of(2026, 12, 18)
+        val data = ReportExporter.buildData(
+            profileName = "底薪 + 加班费",
+            startDate = LocalDate.of(2026, 12, 1),
+            endDate = LocalDate.of(2026, 12, 31),
+            records = records,
+            today = today,
+            absentDays = setOf(today)
+        )
+        assertEquals(1066.84, data.totals.normalPay, 0.001)
+
+        val slips = SalarySlipExporter.buildMonthlySlips(
+            profileName = "底薪 + 加班费",
+            personalProfile = null,
+            months = listOf(java.time.YearMonth.of(2026, 12)),
+            records = records,
+            absentDays = setOf(today)
+        )
+        assertEquals(1066.84, slips.single().basicPay, 0.001)
+    }
+
+    @Test
     fun dailyBaseDisplay_notInflatedByMonthlyAdjustment() {
         val records = listOf(
             record(1, "2026-12-16", overtimePay = 61.55).copy(normalMinutes = 480, overtimeMinutes = 180),

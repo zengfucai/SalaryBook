@@ -68,9 +68,10 @@ object SalarySlipExporter {
         personalProfile: PersonalProfileEntity?,
         months: List<YearMonth>,
         records: List<WorkRecordEntity>,
-        restDays: Set<LocalDate> = emptySet()
+        restDays: Set<LocalDate> = emptySet(),
+        absentDays: Set<LocalDate> = emptySet()
     ): List<SalarySlipData> {
-        val adjustedRecords = BaseSalaryAdjuster.adjustAll(records, restDays = restDays)
+        val adjustedRecords = BaseSalaryAdjuster.adjustAll(records, restDays = restDays, absentDays = absentDays)
         return months.sorted().map { month ->
             val monthKey = month.toString() // yyyy-MM
             val monthRecords = adjustedRecords.filter { it.workDate.startsWith(monthKey) }

@@ -24,7 +24,8 @@ object BaseSalaryAdjuster {
     fun adjustAll(
         records: List<WorkRecordEntity>,
         today: LocalDate = LocalDate.now(),
-        restDays: Set<LocalDate> = emptySet()
+        restDays: Set<LocalDate> = emptySet(),
+        absentDays: Set<LocalDate> = emptySet()
     ): List<WorkRecordEntity> {
         if (records.isEmpty()) return records
 
@@ -47,9 +48,10 @@ object BaseSalaryAdjuster {
             val monthlySalary = monthlySalaryOf(rule)
             val allocationDays = allocationDaysOf(rule)
             val dailyRate = money(monthlySalary / allocationDays)
-            val expectedDates = expectedWorkdays(month, currentMonth, today, monthRecords, restDays)
-            val attendedDates = attendedWeekdays(monthRecords)
-            val missingDays = expectedDates.count { it !in attendedDates }
+            val missingDates = missingDatesForMonth(
+                month, currentMonth, today, monthRecords, restDays, absentDays
+            )
+            val missingDays = missingDates.size
             val targetBase = if (month > currentMonth) {
                 0.0
             } else {
@@ -84,6 +86,60 @@ object BaseSalaryAdjuster {
         }
 
         return result
+    }
+
+    /**
+     * 返回指定月份被判定为缺勤的日期（含无工时自动判定与手动标记缺勤）。
+     * 非「底薪 + 加班费」模式或未来月份返回空集合。
+     */
+    fun missingDates(
+        records: List<WorkRecordEntity>,
+        month: YearMonth,
+        today: LocalDate = LocalDate.now(),
+        restDays: Set<LocalDate> = emptySet(),
+        absentDays: Set<LocalDate> = emptySet()
+    ): Set<LocalDate> {
+        val monthRecords = records.filter { monthOf(it.workDate) == month }
+        val hasBaseRule = monthRecords.any {
+            salaryTypeOf(it) == SALARY_TYPE_BASE_OVERTIME &&
+                    monthlySalaryOf(it) > 0.0 && allocationDaysOf(it) > 0.0
+        }
+        if (!hasBaseRule) return emptySet()
+        return missingDatesForMonth(
+            month = month,
+            currentMonth = YearMonth.from(today),
+            today = today,
+            records = monthRecords,
+            restDays = restDays,
+            absentDays = absentDays
+        )
+    }
+
+    private fun missingDatesForMonth(
+        month: YearMonth,
+        currentMonth: YearMonth,
+        today: LocalDate,
+        records: List<WorkRecordEntity>,
+        restDays: Set<LocalDate>,
+        absentDays: Set<LocalDate>
+    ): Set<LocalDate> {
+        if (month > currentMonth) return emptySet()
+        val expectedDates = expectedWorkdays(month, currentMonth, today, records, restDays)
+        val attendedDates = attendedWeekdays(records)
+        val missing = (expectedDates - attendedDates).toMutableSet()
+        // 手动缺勤：即使当天是“今天尚未结束”或休息日冲突，也按缺勤计入；
+        // 已录工时则视为出勤，不重复扣减；未来日期暂不扣减。
+        absentDays.forEach { date ->
+            if (YearMonth.from(date) == month &&
+                !date.isAfter(today) &&
+                isScheduledWorkday(date) &&
+                date !in restDays &&
+                date !in attendedDates
+            ) {
+                missing.add(date)
+            }
+        }
+        return missing
     }
 
     private fun monthOf(dateText: String): YearMonth? =

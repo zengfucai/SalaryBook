@@ -2,6 +2,7 @@ package com.salarybook.data
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.salarybook.data.local.AbsentDayEntity
 import com.salarybook.data.local.PersonalProfileEntity
 import com.salarybook.data.local.RestDayEntity
 import com.salarybook.data.local.SalaryDatabase
@@ -30,12 +31,14 @@ class BackupManager(
     private val recordDao = database.workRecordDao()
     private val personalProfileDao = database.personalProfileDao()
     private val restDayDao = database.restDayDao()
+    private val absentDayDao = database.absentDayDao()
 
     suspend fun exportToJson(): String = withContext(Dispatchers.IO) {
         val profiles = profileDao.getAllProfiles().first()
         val records = recordDao.getAllRecords().first()
         val personalProfile = personalProfileDao.getPersonalProfileOnce()
         val restDays = restDayDao.getAllRestDays().first()
+        val absentDays = absentDayDao.getAllAbsentDays().first()
 
         val templates = JSONObject()
         context.getSharedPreferences(TEMPLATE_PREFS, Context.MODE_PRIVATE)
@@ -67,6 +70,17 @@ class BackupManager(
                 "restDays",
                 JSONArray().also { array ->
                     restDays.forEach { day ->
+                        array.put(JSONObject().apply {
+                            put("workDate", day.workDate)
+                            put("markedAt", day.markedAt)
+                        })
+                    }
+                }
+            )
+            put(
+                "absentDays",
+                JSONArray().also { array ->
+                    absentDays.forEach { day ->
                         array.put(JSONObject().apply {
                             put("workDate", day.workDate)
                             put("markedAt", day.markedAt)
@@ -137,11 +151,27 @@ class BackupManager(
                 }
             }
         }.distinctBy { it.workDate }
+        val absentDays = buildList {
+            val array = root.optJSONArray("absentDays") ?: JSONArray()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val date = item.optString("workDate", "")
+                if (date.isNotBlank() && restDays.none { it.workDate == date }) {
+                    add(
+                        AbsentDayEntity(
+                            workDate = date,
+                            markedAt = item.optLong("markedAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+        }.distinctBy { it.workDate }
 
         database.withTransaction {
             recordDao.clearRecords()
             profileDao.clearProfiles()
             restDayDao.clearRestDays()
+            absentDayDao.clearAbsentDays()
 
             if (profiles.isNotEmpty()) {
                 profileDao.insertProfiles(profiles)
@@ -153,6 +183,10 @@ class BackupManager(
 
             if (restDays.isNotEmpty()) {
                 restDayDao.insertRestDays(restDays)
+            }
+
+            if (absentDays.isNotEmpty()) {
+                absentDayDao.insertAbsentDays(absentDays)
             }
 
             if (personalProfile != null) {

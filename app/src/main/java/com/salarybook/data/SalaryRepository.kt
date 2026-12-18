@@ -1,6 +1,8 @@
 
 package com.salarybook.data
 
+import androidx.room.withTransaction
+import com.salarybook.data.local.AbsentDayEntity
 import com.salarybook.data.local.PersonalProfileEntity
 import com.salarybook.data.local.RestDayEntity
 import com.salarybook.data.local.SalaryDatabase
@@ -16,6 +18,7 @@ class SalaryRepository(
     private val recordDao = database.workRecordDao()
     private val personalProfileDao = database.personalProfileDao()
     private val restDayDao = database.restDayDao()
+    private val absentDayDao = database.absentDayDao()
 
     // ---------------- 工作档案 ----------------
 
@@ -199,10 +202,30 @@ class SalaryRepository(
     }
 
     suspend fun setRestDay(date: String, marked: Boolean) {
-        if (marked) {
-            restDayDao.insert(RestDayEntity(workDate = date))
-        } else {
-            restDayDao.deleteByDate(date)
+        database.withTransaction {
+            if (marked) {
+                absentDayDao.deleteByDate(date)
+                restDayDao.insert(RestDayEntity(workDate = date))
+            } else {
+                restDayDao.deleteByDate(date)
+            }
+        }
+    }
+
+    // ---------------- 手动缺勤日 ----------------
+
+    fun getAllAbsentDays(): Flow<List<AbsentDayEntity>> {
+        return absentDayDao.getAllAbsentDays()
+    }
+
+    suspend fun setAbsentDay(date: String, marked: Boolean) {
+        database.withTransaction {
+            if (marked) {
+                restDayDao.deleteByDate(date)
+                absentDayDao.insert(AbsentDayEntity(workDate = date))
+            } else {
+                absentDayDao.deleteByDate(date)
+            }
         }
     }
 }

@@ -55,6 +55,14 @@ fun HomeScreen() {
         }.toSet()
     }
 
+    val absentDays by repository.getAllAbsentDays()
+        .collectAsState(initial = emptyList())
+    val absentDateSet = remember(absentDays) {
+        absentDays.mapNotNull {
+            runCatching { LocalDate.parse(it.workDate) }.getOrNull()
+        }.toSet()
+    }
+
     val currentMonth = YearMonth.now()
     val monthPrefix = currentMonth.toString()
 
@@ -65,7 +73,7 @@ fun HomeScreen() {
     val monthStart = currentMonth.atDay(1)
     val monthEnd = currentMonth.atEndOfMonth()
     val monthReport = remember(
-        activeProfile?.salaryType, monthRecords, personalProfile, monthPrefix, restDateSet
+        activeProfile?.salaryType, monthRecords, personalProfile, monthPrefix, restDateSet, absentDateSet
     ) {
         ReportExporter.buildData(
             profileName = activeProfile?.let { salaryTypeName(it.salaryType) } ?: "未命名档案",
@@ -73,7 +81,8 @@ fun HomeScreen() {
             endDate = monthEnd,
             records = monthRecords,
             personalProfile = personalProfile,
-            restDays = restDateSet
+            restDays = restDateSet,
+            absentDays = absentDateSet
         )
     }
     val totalPay = monthReport.totals.netPay

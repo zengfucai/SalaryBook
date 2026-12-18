@@ -86,6 +86,14 @@ fun ReportScreen() {
         }.toSet()
     }
 
+    val absentDays by repository.getAllAbsentDays()
+        .collectAsState(initial = emptyList())
+    val absentDateSet = remember(absentDays) {
+        absentDays.mapNotNull {
+            runCatching { LocalDate.parse(it.workDate) }.getOrNull()
+        }.toSet()
+    }
+
     var period by remember { mutableStateOf("月度") }
     var anchorDate by remember { mutableStateOf(LocalDate.now()) }
     var showPeriodPicker by remember { mutableStateOf(false) }
@@ -126,14 +134,15 @@ fun ReportScreen() {
         }
     }
 
-    val reportData = remember(activeProfile?.salaryType, startDate, endDate, periodRecords, personalProfile, restDateSet) {
+    val reportData = remember(activeProfile?.salaryType, startDate, endDate, periodRecords, personalProfile, restDateSet, absentDateSet) {
         ReportExporter.buildData(
             profileName = activeProfile?.let { salaryTypeName(it.salaryType) } ?: "未命名档案",
             startDate = startDate,
             endDate = endDate,
             records = periodRecords,
             personalProfile = personalProfile,
-            restDays = restDateSet
+            restDays = restDateSet,
+            absentDays = absentDateSet
         )
     }
 

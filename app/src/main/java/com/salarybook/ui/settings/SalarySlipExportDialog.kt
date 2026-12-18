@@ -106,6 +106,14 @@ fun SalarySlipExportDialog(
         }.toSet()
     }
 
+    val absentDays by repository.getAllAbsentDays()
+        .collectAsState(initial = emptyList())
+    val absentDateSet = remember(absentDays) {
+        absentDays.mapNotNull {
+            runCatching { java.time.LocalDate.parse(it.workDate) }.getOrNull()
+        }.toSet()
+    }
+
     var year by remember { mutableStateOf(YearMonth.now().year) }
     var selectedMonths by remember { mutableStateOf(setOf<Int>()) }
     var format by remember { mutableStateOf(SlipFormat.PDF) }
@@ -120,7 +128,8 @@ fun SalarySlipExportDialog(
             personalProfile = personalProfile,
             months = months,
             records = records,
-            restDays = restDateSet
+            restDays = restDateSet,
+            absentDays = absentDateSet
         )
     }
 
