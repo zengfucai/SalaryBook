@@ -1,4 +1,4 @@
-
+﻿
 package com.salarybook.ui.calendar
 
 import androidx.compose.foundation.BorderStroke
@@ -533,7 +533,7 @@ private fun CalendarDayCell(
                 )
 
                 Text(
-                    formatHours(recordTotalMinutes(record)).removeSuffix(" 小时") + "h",
+                    formatHours(recordTotalMinutes(record)),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
@@ -757,3 +757,4 @@ internal fun moneyShort(value: Double): String {
         "¥%.0f".format(value)
     }
 }
+
