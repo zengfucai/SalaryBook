@@ -29,6 +29,7 @@ import com.salarybook.data.local.PersonalProfileEntity
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.local.WorkProfileEntity
 import com.salarybook.domain.salary.SalaryItemConfig
+import com.salarybook.domain.salary.SalaryModeValidator
 import com.salarybook.domain.salary.salaryTypeName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -407,7 +408,7 @@ fun SettingsScreen(
 
             SettingItem(
                 title = "数据备份",
-                description = "将薪资模式、工时记录和时段模板导出为 JSON 文件",
+                description = "将薪资模式、个人档案、工时记录、时段模板和休息日标记导出为 JSON 文件",
                 onClick = {
                     val timestamp = LocalDateTime.now().format(
                         DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
@@ -480,7 +481,7 @@ fun SettingsScreen(
             title = { Text("确认恢复数据") },
             text = {
                 Text(
-                    "恢复备份会覆盖当前的全部薪资模式、工时记录和时段模板，且无法撤销。\n\n确定要继续吗？"
+                    "恢复备份会覆盖当前的全部薪资模式、个人档案、工时记录、时段模板和休息日标记，且无法撤销。\n\n确定要继续吗？"
                 )
             },
             confirmButton = {
@@ -982,23 +983,23 @@ private fun ProfileEditorDialog(
                             night
                         )
 
-                        if (values.any {
-                                it == null || !it.isFinite() || it < 0.0
-                            }
-                        ) {
-                            errorMessage = "工资、工时和倍率必须填写有效的非负数字"
+                        SalaryModeValidator.validateRawValues(values)?.let {
+                            errorMessage = it
                             return@Button
                         }
 
-                        if (standard == 0.0) {
-                            errorMessage = "每日标准工时必须大于 0"
-                            return@Button
-                        }
-
-                        if (salaryType == "BASE_OVERTIME" &&
-                            monthlyDays == 0.0
-                        ) {
-                            errorMessage = "底薪分摊天数必须大于 0"
+                        SalaryModeValidator.validate(
+                            salaryType = salaryType,
+                            monthlySalary = monthly!!,
+                            hourlyRate = hourly!!,
+                            dailyRate = daily!!,
+                            weeklyRate = weekly!!,
+                            pieceRate = piece!!,
+                            monthlyAllocationDays = monthlyDays!!,
+                            weeklyAllocationDays = weeklyDays!!,
+                            standardHoursPerDay = standard!!
+                        )?.let {
+                            errorMessage = it
                             return@Button
                         }
 

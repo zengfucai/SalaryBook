@@ -807,8 +807,8 @@ fun RecordScreen(
                     )
 
                     if (
-                        totalMinutes > 0 &&
-                        totalMinutes >
+                        normalMinutes > 0 &&
+                        normalMinutes >
                         ((profile?.standardHoursPerDay ?: 8.0) * 60).toInt()
                     ) {
                         Text(
