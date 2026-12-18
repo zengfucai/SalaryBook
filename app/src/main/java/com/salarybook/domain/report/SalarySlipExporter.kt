@@ -1,4 +1,4 @@
-﻿package com.salarybook.domain.report
+package com.salarybook.domain.report
 
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -10,7 +10,6 @@ import com.salarybook.data.local.WorkRecordEntity
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -54,7 +53,7 @@ data class SalarySlipData(
 
 object SalarySlipExporter {
 
-    // 工资条表头（与纸质工资明细单对应）
+    // 兼容旧调用：横向表头字段
     val HEADERS: List<String> = listOf(
         "岗位", "基本工资", "绩效工资", "奖金", "补贴", "加班工资", "其他", "应发合计",
         "社保", "公积金", "年金", "其他扣款", "应扣合计", "实发工资", "签名"
@@ -144,214 +143,270 @@ object SalarySlipExporter {
         }
     }
 
-    private fun recordValues(slip: SalarySlipData): List<String> {
-        return listOf(
-            slip.jobTitle.ifBlank { "-" },
-            money(slip.basicPay),
-            money(slip.performancePay),
-            money(slip.bonus),
-            money(slip.allowance),
-            money(slip.overtimePay),
-            money(slip.otherIncome),
-            money(slip.grossPay),
-            money(slip.socialSecurity),
-            money(slip.housingFund),
-            money(slip.annuity),
-            money(slip.otherDeduction),
-            money(slip.totalDeduction),
-            money(slip.netPay),
-            ""
-        )
+    // ---------------- 横向工资明细单列定义 ----------------
+
+    data class SlipExportColumn(
+        val group: String,
+        val label: String,
+        val numeric: Boolean = false,
+        val total: Boolean = false,
+        val numericValue: (SalarySlipData) -> Double = { 0.0 },
+        val textValue: (SalarySlipData) -> String = { "" }
+    ) {
+        fun display(slip: SalarySlipData): String =
+            if (numeric) money(numericValue(slip)) else textValue(slip)
+    }
+
+    fun exportColumns(slips: List<SalarySlipData>): List<SlipExportColumn> {
+        val columns = ArrayList<SlipExportColumn>()
+        val incomeNames = slips.flatMap { slip -> slip.extraIncomeItems.map { it.first } }
+            .filter { it.isNotBlank() }.distinct()
+        val deductionNames = slips.flatMap { slip -> slip.extraDeductionItems.map { it.first } }
+            .filter { it.isNotBlank() }.distinct()
+
+        columns.add(SlipExportColumn("基本信息", "月份", textValue = { slip -> slip.monthLabel }))
+        columns.add(SlipExportColumn("基本信息", "姓名", textValue = { it.name.ifBlank { "-" } }))
+        columns.add(SlipExportColumn("基本信息", "岗位", textValue = { it.jobTitle.ifBlank { "-" } }))
+
+        columns.add(SlipExportColumn("应发项目", "基本工资", numeric = true, numericValue = { it.basicPay }))
+        columns.add(SlipExportColumn("应发项目", "绩效工资", numeric = true, numericValue = { it.performancePay }))
+        columns.add(SlipExportColumn("应发项目", "奖金", numeric = true, numericValue = { it.bonus }))
+        columns.add(SlipExportColumn("应发项目", "补贴", numeric = true, numericValue = { it.allowance }))
+        columns.add(SlipExportColumn("应发项目", "加班工资", numeric = true, numericValue = { it.overtimePay }))
+        columns.add(SlipExportColumn("应发项目", "其他应发", numeric = true, numericValue = { slip ->
+            slip.otherIncome - slip.extraIncomeItems.sumOf { it.second }
+        }))
+        incomeNames.forEach { name ->
+            columns.add(SlipExportColumn("应发项目", name, numeric = true, numericValue = { slip ->
+                slip.extraIncomeItems.firstOrNull { it.first == name }?.second ?: 0.0
+            }))
+        }
+        columns.add(SlipExportColumn("应发项目", "应发合计", numeric = true, total = true,
+            numericValue = { it.grossPay }))
+
+        columns.add(SlipExportColumn("应扣项目", "社保", numeric = true, numericValue = { it.socialSecurity }))
+        columns.add(SlipExportColumn("应扣项目", "公积金", numeric = true, numericValue = { it.housingFund }))
+        columns.add(SlipExportColumn("应扣项目", "年金", numeric = true, numericValue = { it.annuity }))
+        columns.add(SlipExportColumn("应扣项目", "其他扣款", numeric = true, numericValue = { slip ->
+            slip.otherDeduction - slip.extraDeductionItems.sumOf { it.second }
+        }))
+        deductionNames.forEach { name ->
+            columns.add(SlipExportColumn("应扣项目", name, numeric = true, numericValue = { slip ->
+                slip.extraDeductionItems.firstOrNull { it.first == name }?.second ?: 0.0
+            }))
+        }
+        columns.add(SlipExportColumn("应扣项目", "应扣合计", numeric = true, total = true,
+            numericValue = { it.totalDeduction }))
+
+        columns.add(SlipExportColumn("实发工资", "实发工资", numeric = true, total = true,
+            numericValue = { it.netPay }))
+
+        if (slips.any { it.notes.isNotBlank() }) {
+            columns.add(SlipExportColumn("备注", "备注", textValue = { it.notes.ifBlank { "-" } }))
+        }
+        return columns
+    }
+
+    private fun periodLabel(slips: List<SalarySlipData>): String {
+        if (slips.isEmpty()) return ""
+        return if (slips.size == 1) slips.first().monthLabel
+        else "${slips.first().monthLabel} 至 ${slips.last().monthLabel}"
     }
 
     // ---------------- CSV ----------------
 
-fun buildCsv(slips: List<SalarySlipData>): ByteArray {
+    fun buildCsv(slips: List<SalarySlipData>): ByteArray {
+        val cols = exportColumns(slips)
         val lines = ArrayList<String>()
-        slips.forEachIndexed { slipIndex, slip ->
-            if (slipIndex > 0) lines.add("")
-            if (slip.company.isNotBlank()) lines.add(csvCell(slip.company))
-            lines.add(csvCell("工资明细单（${slip.monthLabel}）"))
-            lines.add(csvCell("姓名") + "," + csvCell(slip.name.ifBlank { "-" }))
-            lines.add(csvCell("岗位") + "," + csvCell(slip.jobTitle.ifBlank { "-" }))
-            lines.add("")
-            lines.add(csvCell("应发项目") + "," + csvCell("金额（元）"))
-            displayIncomeRows(slip).forEach { (label, amount) ->
-                lines.add(csvCell(label) + "," + csvCell(money(amount)))
-            }
-            lines.add(csvCell("应发工资合计") + "," + csvCell(money(slip.grossPay)))
-            lines.add("")
-            lines.add(csvCell("应扣项目") + "," + csvCell("金额（元）"))
-            displayDeductionRows(slip).forEach { (label, amount) ->
-                lines.add(csvCell(label) + "," + csvCell(money(amount)))
-            }
-            lines.add(csvCell("应扣工资合计") + "," + csvCell(money(slip.totalDeduction)))
-            lines.add("")
-            lines.add(csvCell("实发工资") + "," + csvCell(money(slip.netPay)))
-            if (slip.notes.isNotBlank()) lines.add(csvCell("备注") + "," + csvCell(slip.notes))
-            lines.add(csvCell("员工签名") + ",")
+        val company = slips.firstOrNull()?.company.orEmpty()
+        if (company.isNotBlank()) lines.add(csvCell(company))
+        lines.add(csvCell("工资明细单（${periodLabel(slips)}）"))
+        slips.firstOrNull()?.let { first ->
+            lines.add(
+                csvCell("姓名") + "," + csvCell(first.name.ifBlank { "-" }) +
+                        "," + csvCell("岗位") + "," + csvCell(first.jobTitle.ifBlank { "-" })
+            )
         }
+        lines.add("")
+        lines.add(cols.joinToString(",") { csvCell(it.label) })
+        slips.forEach { slip ->
+            lines.add(cols.joinToString(",") { csvCell(it.display(slip)) })
+        }
+        lines.add("")
+        lines.add(csvCell("员工签名") + ",," + csvCell("日期") + ",")
         val content = lines.joinToString("\r\n")
         return byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) +
                 content.toByteArray(Charsets.UTF_8)
     }
 
-    private fun displayIncomeRows(slip: SalarySlipData): List<Pair<String, Double>> {
-        val rows = ArrayList<Pair<String, Double>>()
-        rows.add("基本工资" to slip.basicPay)
-        if (slip.performancePay != 0.0) rows.add("绩效工资" to slip.performancePay)
-        if (slip.bonus != 0.0) rows.add("奖金" to slip.bonus)
-        if (slip.allowance != 0.0) rows.add("补贴" to slip.allowance)
-        if (slip.overtimePay != 0.0) rows.add("加班工资" to slip.overtimePay)
-        if (slip.otherIncome != 0.0) rows.add("其他应发" to slip.otherIncome)
-        slip.extraIncomeItems.forEach { (name, amount) ->
-            if (amount != 0.0) rows.add("  其中：$name" to amount)
-        }
-        return rows
-    }
-
-    private fun displayDeductionRows(slip: SalarySlipData): List<Pair<String, Double>> {
-        val rows = ArrayList<Pair<String, Double>>()
-        if (slip.socialSecurity != 0.0) rows.add("社保" to slip.socialSecurity)
-        if (slip.housingFund != 0.0) rows.add("公积金" to slip.housingFund)
-        if (slip.annuity != 0.0) rows.add("年金" to slip.annuity)
-        if (slip.otherDeduction != 0.0) rows.add("其他扣款" to slip.otherDeduction)
-        slip.extraDeductionItems.forEach { (name, amount) ->
-            if (amount != 0.0) rows.add("  其中：$name" to amount)
-        }
-        return rows
-    }
+    // ---------------- XLSX ----------------
 
     fun buildXlsx(slips: List<SalarySlipData>): ByteArray {
-        val sheetNames = slips.mapIndexed { index, slip ->
-            safeSheetName("工资条_${index + 1}_${slip.month}")
+        val cols = exportColumns(slips)
+        val colCount = cols.size
+        val widths = columnWidths(cols, slips)
+        val lastCol = columnLetter(colCount)
+        val merges = ArrayList<String>()
+        val sb = StringBuilder()
+        sb.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+        sb.append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>""")
+        widths.forEachIndexed { index, width ->
+            sb.append("""<col min="${index + 1}" max="${index + 1}" width="${"%.1f".format(Locale.US, width)}" customWidth="1"/>""")
         }
-        val contentTypes = StringBuilder()
-        contentTypes.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
-        contentTypes.append("""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">""")
-        contentTypes.append("""<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""")
-        contentTypes.append("""<Default Extension="xml" ContentType="application/xml"/>""")
-        contentTypes.append("""<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>""")
-        slips.indices.forEach { i ->
-            contentTypes.append("""<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""")
+        sb.append("""</cols><sheetData>""")
+
+        var r = 1
+        val company = slips.firstOrNull()?.company.orEmpty()
+        if (company.isNotBlank()) {
+            sb.append(xlsxMergedTextRow(r, lastCol, company, style = 1, merges = merges))
+            r++
         }
-        contentTypes.append("""<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>""")
-        contentTypes.append("</Types>")
+        sb.append(xlsxMergedTextRow(r, lastCol, "工资明细单（${periodLabel(slips)}）", style = 2, merges = merges))
+        r++
+        slips.firstOrNull()?.let { first ->
+            val info = "姓名：${first.name.ifBlank { "-" }}    岗位：${first.jobTitle.ifBlank { "-" }}"
+            sb.append(xlsxMergedTextRow(r, lastCol, info, style = 3, merges = merges))
+            r++
+        }
+        r++
+
+        // 分组行
+        sb.append("<row r=\"$r\">")
+        var start = 0
+        while (start < cols.size) {
+            var end = start
+            while (end + 1 < cols.size && cols[end + 1].group == cols[start].group) end++
+            sb.append(xlsxStrCell(start + 1, r, cols[start].group, style = 4))
+            for (k in start + 1..end) {
+                sb.append(xlsxEmptyCell(k + 1, r, style = 4))
+            }
+            if (end > start) {
+                merges.add("${columnLetter(start + 1)}$r:${columnLetter(end + 1)}$r")
+            }
+            start = end + 1
+        }
+        sb.append("</row>")
+        r++
+
+        // 表头行
+        sb.append("<row r=\"$r\">")
+        cols.forEachIndexed { index, col ->
+            sb.append(xlsxStrCell(index + 1, r, col.label, style = 5))
+        }
+        sb.append("</row>")
+        r++
+
+        // 数据行
+        slips.forEach { slip ->
+            sb.append("<row r=\"$r\">")
+            cols.forEachIndexed { index, col ->
+                if (col.numeric) {
+                    val style = if (col.total) 7 else 6
+                    sb.append(xlsxNumCell(index + 1, r, col.numericValue(slip), style = style))
+                } else {
+                    val style = if (col.total) 9 else 8
+                    sb.append(xlsxStrCell(index + 1, r, col.display(slip), style = style))
+                }
+            }
+            sb.append("</row>")
+            r++
+        }
+        sb.append("</sheetData>")
+        if (merges.isNotEmpty()) {
+            sb.append("<mergeCells count=\"${merges.size}\">")
+            merges.forEach { sb.append("<mergeCell ref=\"$it\"/>") }
+            sb.append("</mergeCells>")
+        }
+        sb.append("</worksheet>")
+
+        val contentTypes = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>"""
 
         val rootRels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>"""
 
-        val workbook = StringBuilder()
-        workbook.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
-        workbook.append("""<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>""")
-        sheetNames.forEachIndexed { i, name ->
-            workbook.append("""<sheet name="${xmlEscape(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>""")
-        }
-        workbook.append("</sheets></workbook>")
+        val workbook = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="工资明细单" sheetId="1" r:id="rId1"/></sheets></workbook>"""
 
-        val workbookRels = StringBuilder()
-        workbookRels.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
-        workbookRels.append("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""")
-        slips.indices.forEach { i ->
-            workbookRels.append("""<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>""")
-        }
-        workbookRels.append("""<Relationship Id="rId${slips.size + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>""")
-        workbookRels.append("</Relationships>")
+        val workbookRels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>"""
 
         val styles = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>
-<fonts count="3"><font><sz val="11"/><name val="宋体"/></font><font><b/><sz val="11"/><name val="宋体"/></font><font><b/><sz val="16"/><name val="宋体"/></font></fonts>
-<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEDF2F7"/><bgColor indexed="64"/></patternFill></fill></fills>
-<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF999999"/></left><right style="thin"><color rgb="FF999999"/></right><top style="thin"><color rgb="FF999999"/></top><bottom style="thin"><color rgb="FF999999"/></bottom><diagonal/></border></borders>
+<fonts count="5">
+<font><sz val="10"/><name val="微软雅黑"/></font>
+<font><b/><sz val="16"/><color rgb="FF1F4E79"/><name val="微软雅黑"/></font>
+<font><b/><sz val="12"/><color rgb="FF1F4E79"/><name val="微软雅黑"/></font>
+<font><sz val="10"/><color rgb="FF595959"/><name val="微软雅黑"/></font>
+<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="微软雅黑"/></font>
+</fonts>
+<fills count="5">
+<fill><patternFill patternType="none"/></fill>
+<fill><patternFill patternType="gray125"/></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF2F5597"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFD9E2F3"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/><bgColor indexed="64"/></patternFill></fill>
+</fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF8EA9DB"/></left><right style="thin"><color rgb="FF8EA9DB"/></right><top style="thin"><color rgb="FF8EA9DB"/></top><bottom style="thin"><color rgb="FF8EA9DB"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="9">
+<cellXfs count="10">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
-<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
-<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
-<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
-<xf numFmtId="164" fontId="1" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
-<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="4" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="164" fontId="0" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="164" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>"""
 
-        val entries = ArrayList<Pair<String, String>>()
-        entries.add("[Content_Types].xml" to contentTypes.toString())
-        entries.add("_rels/.rels" to rootRels)
-        entries.add("xl/workbook.xml" to workbook.toString())
-        entries.add("xl/_rels/workbook.xml.rels" to workbookRels.toString())
-        entries.add("xl/styles.xml" to styles)
-        slips.forEachIndexed { i, slip ->
-            entries.add("xl/worksheets/sheet${i + 1}.xml" to buildXlsxSheet(i + 1, slip))
-        }
-        return zipOf(*entries.toTypedArray())
+        return zipOf(
+            "[Content_Types].xml" to contentTypes,
+            "_rels/.rels" to rootRels,
+            "xl/workbook.xml" to workbook,
+            "xl/_rels/workbook.xml.rels" to workbookRels,
+            "xl/styles.xml" to styles,
+            "xl/worksheets/sheet1.xml" to sb.toString()
+        )
     }
 
-    private fun buildXlsxSheet(sheetNo: Int, slip: SalarySlipData): String {
-        val sb = StringBuilder()
-        sb.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
-        sb.append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>""")
-        sb.append("""<col min="1" max="1" width="28" customWidth="1"/>""")
-        sb.append("""<col min="2" max="2" width="18" customWidth="1"/>""")
-        sb.append("""</cols><sheetData>""")
-        var r = 1
-        if (slip.company.isNotBlank()) {
-            sb.append(xlsxStringRow(r++, slip.company, style = 1))
-        }
-        sb.append(xlsxStringRow(r++, "工资明细单（${slip.monthLabel}）", style = if (slip.company.isBlank()) 1 else 0))
-        sb.append(xlsxStringRow(r++, "姓名：${slip.name.ifBlank { "-" }}    岗位：${slip.jobTitle.ifBlank { "-" }}"))
-        r++
-
-        fun row(label: String, amount: Double, labelStyle: Int, amountStyle: Int) {
-            sb.append("<row r=\"$r\">")
-            sb.append(xlsxStrCell(1, r, label, style = labelStyle))
-            sb.append(xlsxNumCell(2, r, amount, style = amountStyle))
-            sb.append("</row>")
-            r++
-        }
-
-        sb.append("<row r=\"$r\">")
-        sb.append(xlsxStrCell(1, r, "应发项目", style = 3))
-        sb.append(xlsxStrCell(2, r, "金额（元）", style = 3))
-        sb.append("</row>")
-        r++
-        displayIncomeRows(slip).forEach { (label, amount) -> row(label, amount, 4, 5) }
-        row("应发工资合计", slip.grossPay, 6, 7)
-        r++
-
-        sb.append("<row r=\"$r\">")
-        sb.append(xlsxStrCell(1, r, "应扣项目", style = 3))
-        sb.append(xlsxStrCell(2, r, "金额（元）", style = 3))
-        sb.append("</row>")
-        r++
-        displayDeductionRows(slip).forEach { (label, amount) -> row(label, amount, 4, 5) }
-        row("应扣工资合计", slip.totalDeduction, 6, 7)
-
-        r++
-        row("实发工资", slip.netPay, 6, 7)
-        if (slip.notes.isNotBlank()) {
-            sb.append(xlsxStringRow(r++, "备注：${slip.notes}"))
-        }
-        sb.append(xlsxStringRow(r, "员工签名：____________"))
-        sb.append("</sheetData></worksheet>")
-        return sb.toString()
-    }
-
-    private fun xlsxStringRow(row: Int, value: String, style: Int = 0): String {
-        val s = if (style != 0) " s=\"$style\"" else ""
-        return "<row r=\"$row\"><c r=\"A$row\" t=\"inlineStr\"$s><is><t xml:space=\"preserve\">${xmlEscape(value)}</t></is></c></row>"
+    private fun xlsxMergedTextRow(
+        row: Int,
+        lastCol: String,
+        value: String,
+        style: Int,
+        merges: MutableList<String>
+    ): String {
+        merges.add("A$row:${lastCol}$row")
+        return "<row r=\"$row\">${xlsxStrCell(1, row, value, style = style)}</row>"
     }
 
     private fun xlsxStrCell(column: Int, row: Int, value: String, style: Int = 0): String {
         val ref = columnLetter(column) + row
         val s = if (style != 0) " s=\"$style\"" else ""
         return "<c r=\"$ref\" t=\"inlineStr\"$s><is><t xml:space=\"preserve\">${xmlEscape(value)}</t></is></c>"
+    }
+
+    private fun xlsxEmptyCell(column: Int, row: Int, style: Int = 0): String {
+        val ref = columnLetter(column) + row
+        val s = if (style != 0) " s=\"$style\"" else ""
+        return "<c r=\"$ref\"$s/>"
     }
 
     private fun xlsxNumCell(column: Int, row: Int, value: Double, style: Int = 0): String {
@@ -371,62 +426,109 @@ fun buildCsv(slips: List<SalarySlipData>): ByteArray {
         return sb.toString()
     }
 
-    private fun safeSheetName(raw: String): String {
-        val cleaned = raw.replace(Regex("[\\\\/?*\\[\\]:]"), "_")
-        return if (cleaned.length <= 31) cleaned else cleaned.substring(0, 31)
+    private fun columnWidths(cols: List<SlipExportColumn>, slips: List<SalarySlipData>): List<Double> {
+        return cols.map { col ->
+            val maxLen = maxOf(
+                col.label.length,
+                slips.maxOfOrNull { col.display(it).length } ?: 4,
+                4
+            )
+            (maxLen * 1.9 + 4.0).coerceIn(10.0, 26.0)
+        }
     }
 
-    fun buildDocx(slips: List<SalarySlipData>): ByteArray {
-        val body = StringBuilder()
-        val tableWidths = listOf(10600, 4798)
+    // ---------------- DOCX ----------------
 
-        fun appendRow(label: String, amount: String, bold: Boolean = false, shaded: Boolean = false, right: Boolean = true) {
+    fun buildDocx(slips: List<SalarySlipData>): ByteArray {
+        val cols = exportColumns(slips)
+        val weights = cols.map { col ->
+            val maxLen = maxOf(col.label.length, slips.maxOfOrNull { col.display(it).length } ?: 4, 4)
+            maxLen * 2f + 8f
+        }
+        val totalWeight = weights.sum().coerceAtLeast(1f)
+        val totalWidth = 15398
+        val widths = weights.map { ((it / totalWeight) * totalWidth).toInt().coerceAtLeast(520) }
+        val body = StringBuilder()
+
+        val company = slips.firstOrNull()?.company.orEmpty()
+        if (company.isNotBlank()) {
+            body.append(centeredDocxParagraph(company, bold = true, color = "1F4E79", sizeHalfPt = 32))
+        }
+        body.append(centeredDocxParagraph("工资明细单（${periodLabel(slips)}）", bold = true, color = "1F4E79", sizeHalfPt = 26))
+        slips.firstOrNull()?.let { first ->
             body.append(
-                docxTableRow(
-                    listOf(label, amount),
-                    tableWidths,
-                    bold = bold,
-                    fontSize = if (bold) 19 else 18,
-                    alignRight = right,
-                    shaded = shaded
+                centeredDocxParagraph(
+                    "姓名：${first.name.ifBlank { "-" }}    岗位：${first.jobTitle.ifBlank { "-" }}",
+                    sizeHalfPt = 19
                 )
             )
         }
+        body.append(docxSpacer())
 
-        slips.forEachIndexed { slipIndex, slip ->
-            if (slipIndex > 0) body.append(pageBreak())
+        body.append("<w:tbl>")
+        body.append(docxTableProps())
+        body.append("<w:tblGrid>")
+        widths.forEach { body.append("<w:gridCol w:w=\"$it\"/>") }
+        body.append("</w:tblGrid>")
 
-            if (slip.company.isNotBlank()) {
-                body.append(centeredParagraph(slip.company, bold = true, sizeHalfPt = 30))
-            }
-            body.append(centeredParagraph("工资明细单（${slip.monthLabel}）", bold = true, sizeHalfPt = 26))
-            body.append(centeredParagraph("姓名：${slip.name.ifBlank { "-" }}    岗位：${slip.jobTitle.ifBlank { "-" }}", sizeHalfPt = 19))
-            body.append(paragraph(" "))
-
-            body.append("<w:tbl>")
-            body.append(slipTableProps)
-            body.append("<w:tblGrid>")
-            tableWidths.forEach { body.append("<w:gridCol w:w=\"$it\"/>") }
-            body.append("</w:tblGrid>")
-            appendRow("应发项目", "金额（元）", bold = true, shaded = true, right = false)
-            displayIncomeRows(slip).forEach { (label, amount) -> appendRow(label, money(amount)) }
-            appendRow("应发工资合计", money(slip.grossPay), bold = true, shaded = true)
-
-            appendRow("应扣项目", "金额（元）", bold = true, shaded = true, right = false)
-            displayDeductionRows(slip).forEach { (label, amount) -> appendRow(label, money(amount)) }
-            appendRow("应扣工资合计", money(slip.totalDeduction), bold = true, shaded = true)
-
-            appendRow("实发工资", money(slip.netPay), bold = true, shaded = true)
-            body.append("</w:tbl>")
-
-            if (slip.notes.isNotBlank()) {
-                body.append(paragraph("备注：${slip.notes}", sizeHalfPt = 18))
-            }
-            body.append(paragraph("员工签名：________________        日期：________________"))
+        // 分组行
+        body.append("<w:tr><w:trPr><w:tblHeader/></w:trPr>")
+        var start = 0
+        while (start < cols.size) {
+            var end = start
+            while (end + 1 < cols.size && cols[end + 1].group == cols[start].group) end++
+            val groupWidth = widths.subList(start, end + 1).sum()
+            body.append(docxCell(
+                text = cols[start].group,
+                width = groupWidth,
+                bold = true,
+                color = "1F4E79",
+                fill = "D9E2F3",
+                align = "center",
+                gridSpan = end - start + 1,
+                fontSize = 18
+            ))
+            start = end + 1
         }
+        body.append("</w:tr>")
+
+        // 表头行
+        body.append("<w:tr><w:trPr><w:tblHeader/></w:trPr>")
+        cols.forEachIndexed { index, col ->
+            body.append(docxCell(
+                text = col.label,
+                width = widths[index],
+                bold = true,
+                color = "FFFFFF",
+                fill = "2F5597",
+                align = "center",
+                fontSize = 17
+            ))
+        }
+        body.append("</w:tr>")
+
+        // 数据行
+        slips.forEach { slip ->
+            body.append("<w:tr>")
+            cols.forEachIndexed { index, col ->
+                body.append(docxCell(
+                    text = col.display(slip),
+                    width = widths[index],
+                    bold = col.total,
+                    color = if (col.total) "1F4E79" else "262626",
+                    fill = if (col.total) "D9E2F3" else null,
+                    align = if (col.numeric) "right" else "center",
+                    fontSize = 17
+                ))
+            }
+            body.append("</w:tr>")
+        }
+        body.append("</w:tbl>")
+        body.append(docxSpacer())
+        body.append(leftDocxParagraph("员工签名：________________        日期：________________", sizeHalfPt = 19))
 
         val documentXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>$body<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="1134" w:right="720" w:bottom="1134" w:left="720" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>"""
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>$body<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>"""
 
         val contentTypes = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -447,213 +549,261 @@ fun buildCsv(slips: List<SalarySlipData>): ByteArray {
         )
     }
 
-    private val slipTableProps =
-        """<w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/><w:tblBorders>""" +
-                """<w:top w:val="single" w:sz="4" w:color="999999"/>""" +
-                """<w:left w:val="single" w:sz="4" w:color="999999"/>""" +
-                """<w:bottom w:val="single" w:sz="4" w:color="999999"/>""" +
-                """<w:right w:val="single" w:sz="4" w:color="999999"/>""" +
-                """<w:insideH w:val="single" w:sz="4" w:color="999999"/>""" +
-                """<w:insideV w:val="single" w:sz="4" w:color="999999"/>""" +
-                """</w:tblBorders></w:tblPr>"""
+    private fun docxTableProps(): String =
+        "<w:tblPr><w:tblW w:w=\"0\" w:type=\"auto\"/><w:tblLayout w:type=\"fixed\"/>" +
+                "<w:tblBorders>" +
+                "<w:top w:val=\"single\" w:sz=\"4\" w:color=\"8EA9DB\"/>" +
+                "<w:left w:val=\"single\" w:sz=\"4\" w:color=\"8EA9DB\"/>" +
+                "<w:bottom w:val=\"single\" w:sz=\"4\" w:color=\"8EA9DB\"/>" +
+                "<w:right w:val=\"single\" w:sz=\"4\" w:color=\"8EA9DB\"/>" +
+                "<w:insideH w:val=\"single\" w:sz=\"4\" w:color=\"8EA9DB\"/>" +
+                "<w:insideV w:val=\"single\" w:sz=\"4\" w:color=\"8EA9DB\"/>" +
+                "</w:tblBorders></w:tblPr>"
 
-    private fun centeredParagraph(text: String, bold: Boolean = false, sizeHalfPt: Int = 20): String {
-        val runProps = if (bold) "<w:b/><w:sz w:val=\"$sizeHalfPt\"/>" else "<w:sz w:val=\"$sizeHalfPt\"/>"
-        return "<w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr><w:r><w:rPr>$runProps</w:rPr><w:t xml:space=\"preserve\">${xmlEscape(text)}</w:t></w:r></w:p>"
+    private fun docxCell(
+        text: String,
+        width: Int,
+        bold: Boolean = false,
+        color: String = "262626",
+        fill: String? = null,
+        align: String = "left",
+        gridSpan: Int = 1,
+        fontSize: Int = 18
+    ): String {
+        val sb = StringBuilder("<w:tc><w:tcPr>")
+        sb.append("<w:tcW w:w=\"$width\" w:type=\"dxa\"/>")
+        if (gridSpan > 1) sb.append("<w:gridSpan w:val=\"$gridSpan\"/>")
+        if (fill != null) sb.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"$fill\"/>")
+        sb.append("<w:vAlign w:val=\"center\"/></w:tcPr>")
+        sb.append("<w:p><w:pPr><w:jc w:val=\"$align\"/></w:pPr><w:r><w:rPr>")
+        if (bold) sb.append("<w:b/>")
+        sb.append("<w:color w:val=\"$color\"/><w:sz w:val=\"$fontSize\"/></w:rPr>")
+        sb.append("<w:t xml:space=\"preserve\">${xmlEscape(text)}</w:t></w:r></w:p></w:tc>")
+        return sb.toString()
     }
 
-    private fun pageBreak(): String {
-        return "<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>"
-    }
-
-    private fun paragraph(
+    private fun centeredDocxParagraph(
         text: String,
         bold: Boolean = false,
+        color: String = "262626",
         sizeHalfPt: Int = 20
     ): String {
-        val runProps = if (bold) "<w:b/><w:sz w:val=\"$sizeHalfPt\"/>" else "<w:sz w:val=\"$sizeHalfPt\"/>"
-        return "<w:p><w:pPr><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr>$runProps</w:rPr><w:t xml:space=\"preserve\">${xmlEscape(text)}</w:t></w:r></w:p>"
+        val runProps = (if (bold) "<w:b/>" else "") +
+                "<w:color w:val=\"$color\"/><w:sz w:val=\"$sizeHalfPt\"/>"
+        return "<w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr><w:r><w:rPr>$runProps</w:rPr>" +
+                "<w:t xml:space=\"preserve\">${xmlEscape(text)}</w:t></w:r></w:p>"
     }
 
-    private fun docxTableRow(
-        cells: List<String>,
-        widths: List<Int>,
-        bold: Boolean = false,
-        fontSize: Int = 18,
-        alignRight: Boolean = true,
-        shaded: Boolean = false
-    ): String {
-        val builder = StringBuilder("<w:tr>")
-        cells.forEachIndexed { index, cell ->
-            builder.append("<w:tc><w:tcPr>")
-            widths.getOrNull(index)?.let {
-                builder.append("<w:tcW w:w=\"$it\" w:type=\"dxa\"/>")
-            }
-            if (shaded) {
-                builder.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"EDF2F7\"/>")
-            }
-            builder.append("<w:vAlign w:val=\"center\"/></w:tcPr>")
-            val align = if (index == 1 && alignRight) "right" else "left"
-            builder.append("<w:p><w:pPr><w:jc w:val=\"$align\"/></w:pPr><w:r><w:rPr>")
-            if (bold) builder.append("<w:b/>")
-            builder.append("<w:sz w:val=\"$fontSize\"/></w:rPr>")
-            builder.append("<w:t xml:space=\"preserve\">${xmlEscape(cell)}</w:t>")
-            builder.append("</w:r></w:p></w:tc>")
-        }
-        builder.append("</w:tr>")
-        return builder.toString()
+    private fun leftDocxParagraph(text: String, sizeHalfPt: Int = 20): String {
+        return "<w:p><w:pPr><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr>" +
+                "<w:sz w:val=\"$sizeHalfPt\"/></w:rPr>" +
+                "<w:t xml:space=\"preserve\">${xmlEscape(text)}</w:t></w:r></w:p>"
     }
+
+    private fun docxSpacer(): String = "<w:p><w:r><w:t xml:space=\"preserve\"> </w:t></w:r></w:p>"
+
+    // ---------------- PDF ----------------
 
     fun buildPdf(slips: List<SalarySlipData>): ByteArray {
         val document = PdfDocument()
-        val pageWidth = 595
-        val pageHeight = 842
-        val margin = 42f
+        val pageWidth = 842
+        val pageHeight = 595
+        val margin = 22f
         val tableWidth = pageWidth - margin * 2
-        val labelWidth = 360f
+        val cols = exportColumns(slips)
 
         val titlePaint = Paint().apply {
             isAntiAlias = true
-            color = android.graphics.Color.BLACK
+            color = android.graphics.Color.rgb(31, 78, 121)
             textSize = 16f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-        val subtitlePaint = Paint().apply {
-            isAntiAlias = true
-            color = android.graphics.Color.BLACK
-            textSize = 13f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
         val infoPaint = Paint().apply {
             isAntiAlias = true
-            color = android.graphics.Color.rgb(70, 70, 70)
-            textSize = 10f
+            color = android.graphics.Color.rgb(80, 80, 80)
+            textSize = 9.5f
             textAlign = Paint.Align.CENTER
-        }
-        val cellPaint = Paint().apply {
-            isAntiAlias = true
-            color = android.graphics.Color.rgb(40, 40, 40)
-            textSize = 10.5f
-        }
-        val boldPaint = Paint().apply {
-            isAntiAlias = true
-            color = android.graphics.Color.BLACK
-            textSize = 10.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val borderPaint = Paint().apply {
             isAntiAlias = true
             style = Paint.Style.STROKE
             strokeWidth = 0.7f
-            color = android.graphics.Color.rgb(150, 150, 150)
+            color = android.graphics.Color.rgb(142, 169, 219)
         }
         val headerFill = Paint().apply {
             isAntiAlias = true
             style = Paint.Style.FILL
-            color = android.graphics.Color.rgb(237, 242, 247)
+            color = android.graphics.Color.rgb(47, 85, 151)
         }
-        val netFill = Paint().apply {
+        val groupFill = Paint().apply {
             isAntiAlias = true
             style = Paint.Style.FILL
-            color = android.graphics.Color.rgb(226, 236, 248)
+            color = android.graphics.Color.rgb(217, 226, 243)
+        }
+        val totalFill = Paint().apply {
+            isAntiAlias = true
+            style = Paint.Style.FILL
+            color = android.graphics.Color.rgb(217, 226, 243)
+        }
+        val valueFill = Paint().apply {
+            isAntiAlias = true
+            style = Paint.Style.FILL
+            color = android.graphics.Color.WHITE
         }
 
-        var page = document.startPage(
+        val page = document.startPage(
             PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
         )
-        var canvas = page.canvas
-        var y = margin + 10f
-        val rowH = 21f
-        val bottomLimit = pageHeight - 36f
-        val firstOnPage = true
+        val canvas = page.canvas
+        var y = margin + 16f
 
-        fun ensureSpace(needed: Float = rowH + 8f) {
-            if (y + needed > bottomLimit) {
-                document.finishPage(page)
-                page = document.startPage(
-                    PdfDocument.PageInfo.Builder(pageWidth, pageHeight, document.pages.size + 2).create()
-                )
-                canvas = page.canvas
-                y = margin + 10f
+        val company = slips.firstOrNull()?.company.orEmpty()
+        if (company.isNotBlank()) {
+            canvas.drawText(company, pageWidth / 2f, y, titlePaint)
+            y += 18f
+        }
+        canvas.drawText("工资明细单", pageWidth / 2f, y, Paint(titlePaint).apply { textSize = 17f })
+        y += 15f
+        val first = slips.firstOrNull()
+        val infoText = buildString {
+            if (first != null) {
+                append("姓名：${first.name.ifBlank { "-" }}        ")
+                append("岗位：${first.jobTitle.ifBlank { "-" }}        ")
             }
+            append("期间：${periodLabel(slips)}")
+        }
+        canvas.drawText(infoText, pageWidth / 2f, y, infoPaint)
+        y += 14f
+
+        val weights = cols.map { col ->
+            val maxLen = maxOf(col.label.length, slips.maxOfOrNull { col.display(it).length } ?: 4, 4)
+            maxLen * 2.0f + 6f
+        }
+        val sum = weights.sum().coerceAtLeast(1f)
+        val widths = weights.map { ((it / sum) * tableWidth).coerceAtLeast(24f) }.toMutableList()
+        val diff = tableWidth - widths.sum()
+        if (widths.isNotEmpty()) {
+            widths[widths.lastIndex] = (widths.lastIndex.let { widths[it] } + diff).coerceAtLeast(24f)
+        }
+        val fontSize = when {
+            cols.size > 20 -> 6.2f
+            cols.size > 15 -> 7.0f
+            cols.size > 11 -> 7.8f
+            else -> 8.8f
         }
 
-        fun drawRow(
-            label: String,
-            value: String,
-            bold: Boolean = false,
-            shaded: Boolean = false,
-            highlight: Boolean = false
+        fun drawTextInCell(
+            text: String,
+            x: Float,
+            top: Float,
+            width: Float,
+            height: Float,
+            paint: Paint,
+            align: String
         ) {
-            ensureSpace()
-            val right = margin + tableWidth
-            if (shaded) {
-                canvas.drawRect(margin, y, right, y + rowH, headerFill)
-            } else if (highlight) {
-                canvas.drawRect(margin, y, right, y + rowH, netFill)
-            }
-            val paint = if (bold || shaded) boldPaint else cellPaint
             val p = Paint(paint)
-            p.textAlign = Paint.Align.LEFT
-            canvas.drawText(fitText(p, label, labelWidth - 10f), margin + 6f, y + rowH - 6f, p)
-            if (value.isNotBlank()) {
-                val pr = Paint(paint)
-                pr.textAlign = Paint.Align.RIGHT
-                canvas.drawText(
-                    fitText(pr, value, tableWidth - labelWidth - 10f),
-                    right - 6f,
-                    y + rowH - 6f,
-                    pr
-                )
+            p.textAlign = when (align) {
+                "right" -> Paint.Align.RIGHT
+                "center" -> Paint.Align.CENTER
+                else -> Paint.Align.LEFT
             }
-            canvas.drawRect(margin, y, right, y + rowH, borderPaint)
-            canvas.drawLine(margin + labelWidth, y, margin + labelWidth, y + rowH, borderPaint)
+            val pad = 3f
+            val tx = when (align) {
+                "right" -> x + width - pad
+                "center" -> x + width / 2f
+                else -> x + pad
+            }
+            canvas.drawText(
+                fitText(p, text, width - pad * 2),
+                tx,
+                top + height / 2f + fontSize * 0.36f,
+                p
+            )
+        }
+
+        val groupH = 18f
+        val headerH = 26f
+        val rowH = if (slips.size > 8) 21f else 24f
+        val left = margin
+        val right = margin + tableWidth
+
+        // 分组行
+        var groupX = left
+        var gStart = 0
+        while (gStart < cols.size) {
+            var gEnd = gStart
+            while (gEnd + 1 < cols.size && cols[gEnd + 1].group == cols[gStart].group) gEnd++
+            val gWidth = widths.subList(gStart, gEnd + 1).sum()
+            canvas.drawRect(groupX, y, groupX + gWidth, y + groupH, groupFill)
+            canvas.drawRect(groupX, y, groupX + gWidth, y + groupH, borderPaint)
+            val gp = Paint().apply {
+                isAntiAlias = true
+                color = android.graphics.Color.rgb(31, 78, 121)
+                textSize = 9f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(cols[gStart].group, groupX + gWidth / 2f, y + groupH - 5f, gp)
+            groupX += gWidth
+            gStart = gEnd + 1
+        }
+        y += groupH
+
+        // 表头行
+        val headerPaint = Paint().apply {
+            isAntiAlias = true
+            color = android.graphics.Color.WHITE
+            textSize = fontSize
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawRect(left, y, right, y + headerH, headerFill)
+        var x = left
+        cols.forEachIndexed { i, col ->
+            drawTextInCell(col.label, x, y, widths[i], headerH, headerPaint, "center")
+            x += widths[i]
+            if (i < cols.size - 1) canvas.drawLine(x, y, x, y + headerH, borderPaint)
+        }
+        canvas.drawRect(left, y, right, y + headerH, borderPaint)
+        y += headerH
+
+        // 数据行
+        val valuePaint = Paint().apply {
+            isAntiAlias = true
+            color = android.graphics.Color.rgb(40, 40, 40)
+            textSize = fontSize
+        }
+        val totalPaint = Paint(valuePaint).apply {
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            color = android.graphics.Color.rgb(31, 78, 121)
+        }
+        slips.forEach { slip ->
+            x = left
+            cols.forEachIndexed { i, col ->
+                canvas.drawRect(x, y, x + widths[i], y + rowH, if (col.total) totalFill else valueFill)
+                val paint = if (col.total) totalPaint else valuePaint
+                val text = col.display(slip)
+                val align = if (col.numeric) "right" else "center"
+                drawTextInCell(text, x, y, widths[i], rowH, paint, align)
+                x += widths[i]
+            }
+            canvas.drawRect(left, y, right, y + rowH, borderPaint)
+            x = left
+            for (i in 0 until widths.size - 1) {
+                x += widths[i]
+                canvas.drawLine(x, y, x, y + rowH, borderPaint)
+            }
             y += rowH
         }
 
-        slips.forEachIndexed { slipIndex, slip ->
-            if (slipIndex > 0) {
-                ensureSpace(rowH * 12)
-            }
-            if (slip.company.isNotBlank()) {
-                canvas.drawText(slip.company, pageWidth / 2f, y, titlePaint)
-                y += 21f
-            }
-            canvas.drawText("工资明细单（${slip.monthLabel}）", pageWidth / 2f, y, subtitlePaint)
-            y += 18f
-            canvas.drawText(
-                "姓名：${slip.name.ifBlank { "-" }}    岗位：${slip.jobTitle.ifBlank { "-" }}",
-                pageWidth / 2f, y, infoPaint
-            )
-            y += 14f
-
-            drawRow("应发项目", "金额（元）", shaded = true)
-            displayIncomeRows(slip).forEach { (label, amount) ->
-                drawRow(label, "¥${money(amount)}")
-            }
-            drawRow("应发工资合计", "¥${money(slip.grossPay)}", bold = true, highlight = true)
-
-            y += 8f
-            drawRow("应扣项目", "金额（元）", shaded = true)
-            displayDeductionRows(slip).forEach { (label, amount) ->
-                drawRow(label, "¥${money(amount)}")
-            }
-            drawRow("应扣工资合计", "¥${money(slip.totalDeduction)}", bold = true, highlight = true)
-
-            y += 10f
-            drawRow("实发工资", "¥${money(slip.netPay)}", bold = true, highlight = true)
-
-            y += 16f
-            if (slip.notes.isNotBlank()) {
-                canvas.drawText("备注：${slip.notes}", margin, y, cellPaint)
-                y += 15f
-            }
-            canvas.drawText("员工签名：________________", margin, y, cellPaint)
-            canvas.drawText("日期：________________", margin + 280f, y, cellPaint)
-            y += 24f
+        y += 20f
+        val footerPaint = Paint().apply {
+            isAntiAlias = true
+            color = android.graphics.Color.rgb(70, 70, 70)
+            textSize = 9.5f
         }
+        canvas.drawText("员工签名：________________", left, y, footerPaint)
+        canvas.drawText("日期：________________", left + 280f, y, footerPaint)
 
         document.finishPage(page)
         val output = ByteArrayOutputStream()
@@ -662,7 +812,16 @@ fun buildCsv(slips: List<SalarySlipData>): ByteArray {
         return output.toByteArray()
     }
 
-        private fun sumJsonValues(json: String): Double {
+    private fun fitText(paint: Paint, text: String, maxWidth: Float): String {
+        if (text.isEmpty() || paint.measureText(text) <= maxWidth) return text
+        var end = text.length
+        while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {
+            end--
+        }
+        return text.substring(0, end) + "…"
+    }
+
+    private fun sumJsonValues(json: String): Double {
         if (json.isBlank()) return 0.0
         return try {
             val obj = JSONObject(json)
@@ -685,15 +844,6 @@ fun buildCsv(slips: List<SalarySlipData>): ByteArray {
         } catch (_: Exception) {
             0.0
         }
-    }
-
-    private fun fitText(paint: Paint, text: String, maxWidth: Float): String {
-        if (text.isEmpty() || paint.measureText(text) <= maxWidth) return text
-        var end = text.length
-        while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {
-            end--
-        }
-        return text.substring(0, end) + "…"
     }
 
     private fun zipOf(vararg entries: Pair<String, String>): ByteArray {

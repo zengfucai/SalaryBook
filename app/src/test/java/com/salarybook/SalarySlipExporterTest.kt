@@ -160,9 +160,13 @@ class SalarySlipExporterTest {
         assertTrue(xlsxEntries.containsKey("[Content_Types].xml"))
         assertTrue(xlsxEntries.containsKey("xl/workbook.xml"))
         assertTrue(xlsxEntries.containsKey("xl/worksheets/sheet1.xml"))
-        assertTrue(xlsxEntries.containsKey("xl/worksheets/sheet2.xml"))
-        assertTrue(xlsxEntries["xl/workbook.xml"]!!.contains("2026-01"))
-        assertTrue(xlsxEntries["xl/worksheets/sheet1.xml"]!!.contains("工资明细单"))
+        assertTrue(xlsxEntries["xl/workbook.xml"]!!.contains("工资明细单"))
+        val sheetXml = xlsxEntries["xl/worksheets/sheet1.xml"]!!
+        assertTrue(sheetXml.contains("工资明细单"))
+        assertTrue(sheetXml.contains("2026年01月"))
+        assertTrue(sheetXml.contains("2026年02月"))
+        assertTrue(sheetXml.contains("基本工资"))
+        assertTrue(sheetXml.contains("实发工资"))
 
         val docx = SalarySlipExporter.buildDocx(slips)
         val docxEntries = zipEntries(docx)
@@ -171,7 +175,8 @@ class SalarySlipExporterTest {
         assertTrue(documentXml.contains("工资明细单"))
         assertTrue(documentXml.contains("实发工资"))
         assertTrue(documentXml.contains("测试公司"))
-        assertTrue(documentXml.contains("w:type=\"page\""))
+        assertTrue(documentXml.contains("2F5597"))
+        assertTrue(documentXml.contains("2026年02月"))
     }
 
     private fun zipEntries(bytes: ByteArray): Map<String, String> {

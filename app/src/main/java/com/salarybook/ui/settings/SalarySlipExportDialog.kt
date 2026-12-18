@@ -1,4 +1,4 @@
-package com.salarybook.ui.settings
+﻿package com.salarybook.ui.settings
 
 import android.content.Intent
 import android.net.Uri
@@ -276,7 +276,7 @@ fun SalarySlipExportDialog(
                 )
 
                 Text(
-                    "按纸质「工资明细单」样式导出，工资条会自动带入个人档案中的社保、公积金、年金等扣款信息。",
+                    "按工资报表同款横向明细表样式导出，工资条会自动带入个人档案中的社保、公积金、年金等扣款信息。",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -728,3 +728,4 @@ private fun SlipPreviewRow(
         )
     }
 }
+
