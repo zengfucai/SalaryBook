@@ -4,11 +4,13 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import com.salarybook.data.local.PersonalProfileEntity
 import com.salarybook.data.local.WorkRecordEntity
 import com.salarybook.domain.salary.WorkSegmentJson
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 import java.util.zip.ZipEntry
@@ -40,7 +42,20 @@ data class ReportTotals(
     val pieceAndCommission: Double,
     val bonusAndAllowance: Double,
     val deduction: Double,
-    val totalPay: Double
+    val totalPay: Double,
+    // 个人档案固定项目（按期间覆盖的月份数累计）
+    val fixedMonths: Int = 0,
+    val fixedBonus: Double = 0.0,
+    val fixedAllowance: Double = 0.0,
+    val socialSecurity: Double = 0.0,
+    val housingFund: Double = 0.0,
+    val annuity: Double = 0.0,
+    val otherFixedDeduction: Double = 0.0,
+    val fixedIncomeTotal: Double = 0.0,
+    val fixedDeductionTotal: Double = 0.0,
+    val recordGrossPay: Double = 0.0,
+    val grossPay: Double = 0.0,
+    val netPay: Double = 0.0
 )
 
 data class ReportExportData(
@@ -48,7 +63,10 @@ data class ReportExportData(
     val startDate: LocalDate,
     val endDate: LocalDate,
     val rows: List<ReportRow>,
-    val totals: ReportTotals
+    val totals: ReportTotals,
+    val personalName: String = "",
+    val jobTitle: String = "",
+    val company: String = ""
 )
 
 object ReportExporter {
@@ -59,15 +77,73 @@ object ReportExporter {
         profileName: String,
         startDate: LocalDate,
         endDate: LocalDate,
-        records: List<WorkRecordEntity>
+        records: List<WorkRecordEntity>,
+        personalProfile: PersonalProfileEntity? = null
     ): ReportExportData {
         val rows = buildRows(records)
+        val baseTotals = buildTotals(rows)
+        val months = if (personalProfile == null) 0 else monthCount(startDate, endDate)
+
+        val fixedBonus = (personalProfile?.fixedBonus ?: 0.0) * months
+        val fixedAllowance = (personalProfile?.fixedAllowance ?: 0.0) * months
+        val socialSecurity = (personalProfile?.socialSecurity ?: 0.0) * months
+        val housingFund = (personalProfile?.housingFund ?: 0.0) * months
+        val annuity = (personalProfile?.annuity ?: 0.0) * months
+        val otherFixedDeduction = (personalProfile?.otherDeduction ?: 0.0) * months
+        val fixedIncomeTotal = fixedBonus + fixedAllowance
+        val fixedDeductionTotal = socialSecurity + housingFund + annuity + otherFixedDeduction
+        val recordGrossPay = baseTotals.normalPay + baseTotals.overtimePay +
+                baseTotals.pieceAndCommission + baseTotals.bonusAndAllowance
+        val grossPay = recordGrossPay + fixedIncomeTotal
+        val netPay = grossPay - baseTotals.deduction - fixedDeductionTotal
+
+        val totals = baseTotals.copy(
+            fixedMonths = months,
+            fixedBonus = fixedBonus,
+            fixedAllowance = fixedAllowance,
+            socialSecurity = socialSecurity,
+            housingFund = housingFund,
+            annuity = annuity,
+            otherFixedDeduction = otherFixedDeduction,
+            fixedIncomeTotal = fixedIncomeTotal,
+            fixedDeductionTotal = fixedDeductionTotal,
+            recordGrossPay = recordGrossPay,
+            grossPay = grossPay,
+            netPay = netPay
+        )
         return ReportExportData(
             profileName = profileName,
             startDate = startDate,
             endDate = endDate,
             rows = rows,
-            totals = buildTotals(rows)
+            totals = totals,
+            personalName = personalProfile?.name.orEmpty(),
+            jobTitle = personalProfile?.jobTitle.orEmpty(),
+            company = personalProfile?.company.orEmpty()
+        )
+    }
+
+    private fun monthCount(startDate: LocalDate, endDate: LocalDate): Int {
+        if (endDate.isBefore(startDate)) return 0
+        val start = YearMonth.from(startDate)
+        val end = YearMonth.from(endDate)
+        return (end.year - start.year) * 12 + (end.monthValue - start.monthValue) + 1
+    }
+
+    /** 个人档案固定项目汇总行，供各导出格式统一展示。 */
+    fun fixedSummaryRows(data: ReportExportData): List<Pair<String, Double>> {
+        val t = data.totals
+        val suffix = if (t.fixedMonths > 0) "（${t.fixedMonths}个月）" else ""
+        return listOf(
+            "固定奖金$suffix" to t.fixedBonus,
+            "固定补贴$suffix" to t.fixedAllowance,
+            "社保$suffix" to t.socialSecurity,
+            "公积金$suffix" to t.housingFund,
+            "年金$suffix" to t.annuity,
+            "其他固定扣款$suffix" to t.otherFixedDeduction,
+            "固定收入小计" to t.fixedIncomeTotal,
+            "固定扣款小计" to t.fixedDeductionTotal,
+            "实发工资合计" to t.netPay
         )
     }
 
@@ -191,8 +267,19 @@ object ReportExporter {
             appendLine("加班工资：¥${money(data.totals.overtimePay)}")
             appendLine("计件及提成：¥${money(data.totals.pieceAndCommission)}")
             appendLine("奖金及补贴：¥${money(data.totals.bonusAndAllowance)}")
-            appendLine("扣款：-¥${money(data.totals.deduction)}")
-            append("应得合计：¥${money(data.totals.totalPay)}")
+            appendLine("工时扣款：-¥${money(data.totals.deduction)}")
+            if (data.totals.fixedMonths > 0) {
+                appendLine("—— 个人档案固定项目（${data.totals.fixedMonths}个月）——")
+                appendLine("固定奖金：¥${money(data.totals.fixedBonus)}")
+                appendLine("固定补贴：¥${money(data.totals.fixedAllowance)}")
+                appendLine("社保：-¥${money(data.totals.socialSecurity)}")
+                appendLine("公积金：-¥${money(data.totals.housingFund)}")
+                appendLine("年金：-¥${money(data.totals.annuity)}")
+                appendLine("其他固定扣款：-¥${money(data.totals.otherFixedDeduction)}")
+            }
+            appendLine("应发合计：¥${money(data.totals.grossPay)}")
+            appendLine("扣款合计：-¥${money(data.totals.deduction + data.totals.fixedDeductionTotal)}")
+            append("实发工资：¥${money(data.totals.netPay)}")
         }
     }
 
@@ -244,6 +331,12 @@ object ReportExporter {
             ""
         )
         builder.append(totalRow.joinToString(",") { csvCell(it) }).append("\n")
+
+        fixedSummaryRows(data).forEach { (label, value) ->
+            builder.append(
+                listOf(label, money(value)).joinToString(",") { csvCell(it) }
+            ).append("\n")
+        }
 
         val bytes = ByteArrayOutputStream()
         // UTF-8 BOM，便于 Excel 正确识别中文
@@ -319,6 +412,16 @@ object ReportExporter {
         sheet.append(numCell(12, rowIndex, t.totalPay, style = 1))
         sheet.append(strCell(13, rowIndex, "", style = 1))
         sheet.append("</row>")
+        rowIndex++
+
+        fixedSummaryRows(data).forEach { (label, value) ->
+            sheet.append("<row r=\"$rowIndex\">")
+            sheet.append(strCell(1, rowIndex, label, style = 1))
+            sheet.append(numCell(2, rowIndex, value, style = 1))
+            sheet.append(strCell(3, rowIndex, ""))
+            sheet.append("</row>")
+            rowIndex++
+        }
 
         sheet.append("</sheetData></worksheet>")
 
@@ -483,6 +586,10 @@ object ReportExporter {
         )
 
         body.append("</w:tbl>")
+
+        fixedSummaryRows(data).forEach { (label, value) ->
+            body.append(paragraph("$label：${money(value)}"))
+        }
 
         val document = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
@@ -687,6 +794,19 @@ object ReportExporter {
                 boldSmallPaint
             )
             x += widths[index]
+        }
+        y += 16f
+
+        fixedSummaryRows(data).forEach { (label, value) ->
+            if (y + lineHeight > bottomLimit) {
+                document.finishPage(currentPage)
+                val nextPageInfo = newPage(false)
+                currentPage = nextPageInfo.first
+                canvas = nextPageInfo.second
+                y = nextPageInfo.third
+            }
+            canvas.drawText("$label：${money(value)}", margin, y, textPaint)
+            y += lineHeight
         }
 
         document.finishPage(currentPage)

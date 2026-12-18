@@ -1,5 +1,6 @@
 package com.salarybook
 
+import com.salarybook.data.local.PersonalProfileEntity
 import com.salarybook.data.local.WorkRecordEntity
 import com.salarybook.domain.report.ReportExportData
 import com.salarybook.domain.report.ReportExporter
@@ -67,6 +68,55 @@ class ReportExporterTest {
         assertTrue(entries.contains("[Content_Types].xml"))
         assertTrue(entries.contains("_rels/.rels"))
         assertTrue(entries.contains("word/document.xml"))
+    }
+
+    @Test
+    fun reportData_linksPersonalProfileByMonthCount() {
+        val record = WorkRecordEntity(
+            id = 1,
+            profileId = 1,
+            workDate = "2026-12-01",
+            normalPay = 100.0,
+            overtimePay = 20.0,
+            deduction = 200.0,
+            totalPay = -80.0
+        )
+        val personal = PersonalProfileEntity(
+            socialSecurity = 400.0,
+            housingFund = 200.0,
+            annuity = 100.0,
+            otherDeduction = 10.0,
+            fixedAllowance = 50.0,
+            fixedBonus = 80.0
+        )
+
+        val monthData = ReportExporter.buildData(
+            profileName = "测试档案",
+            startDate = LocalDate.of(2026, 12, 1),
+            endDate = LocalDate.of(2026, 12, 31),
+            records = listOf(record),
+            personalProfile = personal
+        )
+        // 1 个月：固定收入 130，固定扣款 710，记录实得 -80
+        assertTrue(kotlin.math.abs(monthData.totals.fixedIncomeTotal - 130.0) < 0.001)
+        assertTrue(kotlin.math.abs(monthData.totals.fixedDeductionTotal - 710.0) < 0.001)
+        assertTrue(kotlin.math.abs(monthData.totals.netPay - (-80.0 + 130.0 - 710.0)) < 0.001)
+
+        val quarterData = ReportExporter.buildData(
+            profileName = "测试档案",
+            startDate = LocalDate.of(2026, 10, 1),
+            endDate = LocalDate.of(2026, 12, 31),
+            records = listOf(record),
+            personalProfile = personal
+        )
+        // 3 个月：固定项目按 3 倍累计
+        assertTrue(kotlin.math.abs(quarterData.totals.fixedBonus - 240.0) < 0.001)
+        assertTrue(kotlin.math.abs(quarterData.totals.socialSecurity - 1200.0) < 0.001)
+        assertTrue(kotlin.math.abs(quarterData.totals.netPay - (-80.0 + 390.0 - 2130.0)) < 0.001)
+
+        val csv = String(ReportExporter.buildCsv(quarterData), Charsets.UTF_8)
+        assertTrue(csv.contains("社保（3个月）"))
+        assertTrue(csv.contains("实发工资合计"))
     }
 
     private fun readAndValidateZip(bytes: ByteArray): Set<String> {

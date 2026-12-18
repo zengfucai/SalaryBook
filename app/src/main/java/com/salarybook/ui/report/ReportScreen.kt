@@ -68,6 +68,9 @@ fun ReportScreen() {
     val activeProfile = profiles.firstOrNull { it.isActive }
         ?: profiles.firstOrNull()
 
+    val personalProfile by repository.getPersonalProfile()
+        .collectAsState(initial = null)
+
     val recordsFlow = remember(activeProfile?.id) {
         activeProfile?.let {
             repository.getRecordsByProfile(it.id)
@@ -115,12 +118,13 @@ fun ReportScreen() {
         }
     }
 
-    val reportData = remember(activeProfile?.name, startDate, endDate, periodRecords) {
+    val reportData = remember(activeProfile?.name, startDate, endDate, periodRecords, personalProfile) {
         ReportExporter.buildData(
             profileName = activeProfile?.name ?: "未命名档案",
             startDate = startDate,
             endDate = endDate,
-            records = periodRecords
+            records = periodRecords,
+            personalProfile = personalProfile
         )
     }
 
@@ -238,7 +242,11 @@ fun ReportScreen() {
     val pieceAndCommission = totals.pieceAndCommission
     val bonusAndAllowance = totals.bonusAndAllowance
     val deduction = totals.deduction
-    val totalPay = totals.totalPay
+    val recordGrossPay = totals.recordGrossPay
+    val grossPay = totals.grossPay
+    val netPay = totals.netPay
+    val totalDeduction = totals.deduction + totals.fixedDeductionTotal
+    val fixedMonths = totals.fixedMonths
 
     val normalMinutes = totals.normalMinutes
     val overtimeMinutes = totals.weekdayOvertimeMinutes +
@@ -376,7 +384,7 @@ fun ReportScreen() {
         ) {
             Column(Modifier.padding(22.dp)) {
                 Text(
-                    text = "统计期间实际收入",
+                    text = "统计期间实发工资",
                     color = Color.White.copy(alpha = 0.8f),
                     fontSize = 13.sp
                 )
@@ -384,8 +392,8 @@ fun ReportScreen() {
                 Spacer(Modifier.height(10.dp))
 
                 Text(
-                    text = "¥ ${money(totalPay)}",
-                    color = Color.White,
+                    text = "¥ ${money(netPay)}",
+                    color = if (netPay < 0) Color(0xFFFFB4AB) else Color.White,
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -393,7 +401,13 @@ fun ReportScreen() {
                 Spacer(Modifier.height(8.dp))
 
                 Text(
-                    text = "${periodLabel(period, anchorDate)} · $startDate 至 $endDate",
+                    text = "${periodLabel(period, anchorDate)} · $startDate 至 $endDate" +
+                            if (personalProfile != null) {
+                                "\n个人档案已联动：社保 ${money(totals.socialSecurity)} / 公积金 ${money(totals.housingFund)} / 年金 ${money(totals.annuity)}" +
+                                        "（按 $fixedMonths 个月计入）"
+                            } else {
+                                "\n尚未填写个人档案，前往「我的 → 个人档案」填写后自动计入"
+                            },
                     color = Color.White.copy(alpha = 0.7f),
                     fontSize = 12.sp
                 )
@@ -426,13 +440,33 @@ fun ReportScreen() {
                 ReportItem("加班工资", "¥ ${money(overtimePay)}")
                 ReportItem("计件及提成", "¥ ${money(pieceAndCommission)}")
                 ReportItem("奖金及补贴", "¥ ${money(bonusAndAllowance)}")
-                ReportItem("扣款", "-¥ ${money(deduction)}")
+                ReportItem("工时收入小计", "¥ ${money(recordGrossPay)}")
+                ReportItem("工时扣款", "-¥ ${money(deduction)}")
+
+                if (personalProfile != null && fixedMonths > 0) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Text(
+                        "个人档案固定项目（$fixedMonths 个月）",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    ReportItem("固定奖金", "+¥ ${money(totals.fixedBonus)}")
+                    ReportItem("固定补贴", "+¥ ${money(totals.fixedAllowance)}")
+                    ReportItem("社保", "-¥ ${money(totals.socialSecurity)}")
+                    ReportItem("公积金", "-¥ ${money(totals.housingFund)}")
+                    ReportItem("年金", "-¥ ${money(totals.annuity)}")
+                    ReportItem("其他固定扣款", "-¥ ${money(totals.otherFixedDeduction)}")
+                }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+                ReportItem("应发合计", "¥ ${money(grossPay)}")
+                ReportItem("扣款合计", "-¥ ${money(totalDeduction)}")
                 ReportItem(
-                    "最终合计",
-                    "¥ ${money(totalPay)}",
+                    "实发合计",
+                    "¥ ${money(netPay)}",
                     true
                 )
             }
