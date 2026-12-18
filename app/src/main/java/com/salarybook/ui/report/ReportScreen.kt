@@ -956,10 +956,10 @@ private fun ReportPreviewDialog(
                     Column {
                         Text("报表预览", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            "职工工资报表 · 预览内容与导出文件一致",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        "职工工资报表",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     }
                     TextButton(onClick = onDismiss) { Text("关闭") }
                 }
@@ -1093,11 +1093,7 @@ private fun ReportPreviewDialog(
                         }
                     }
 
-                    Text(
-                        "注：工资构成与工资报表页面一致；固定项目（社保、公积金、年金、固定奖金/补贴、自定义项目）按有工时记录的月份计入。",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    
                 }
 
                 HorizontalDivider()

@@ -539,7 +539,7 @@ private fun SalarySlipPreviewDialog(
                     Column {
                         Text("工资条预览", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            "共 ${slips.size} 张 · 预览内容与导出文件一致",
+                            "共 ${slips.size} 张",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
