@@ -224,6 +224,10 @@ fun RecordScreen(
         mutableStateOf(false)
     }
 
+    var templateMenuExpanded by remember {
+        mutableStateOf(false)
+    }
+
     var pieceCount by remember { mutableStateOf("") }
     var commissionBase by remember { mutableStateOf("") }
     var commissionPay by remember { mutableStateOf("") }
@@ -668,9 +672,56 @@ fun RecordScreen(
                         }
                     }
 
+                    if (profile != null && templates.isNotEmpty()) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { templateMenuExpanded = true },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("选择已保存的工作时段")
+                                Spacer(Modifier.weight(1f))
+                                Text("▼")
+                            }
+
+                            DropdownMenu(
+                                expanded = templateMenuExpanded,
+                                onDismissRequest = { templateMenuExpanded = false },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                templates.forEach { template ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text(
+                                                    template.name,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(
+                                                    template.segmentSummary(),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            segments = classifySegmentsForDate(
+                                                template.segments.map {
+                                                    it.copy(id = UUID.randomUUID().toString())
+                                                },
+                                                workDate
+                                            )
+                                            templateMenuExpanded = false
+                                            statusMessage = "已选择工作时段：${template.name}"
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (segments.isEmpty()) {
                         Text(
-                            "尚未选择工作时段，点击右上角「工作时段管理」选择或新建。",
+                            "尚未选择工作时段，可点击上方选择已保存时段，或进入「工作时段管理」新建。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
