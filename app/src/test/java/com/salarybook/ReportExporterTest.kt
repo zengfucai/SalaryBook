@@ -48,7 +48,10 @@ class ReportExporterTest {
         val text = String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
         assertTrue(text.contains("2026-12-01"))
         assertTrue(text.contains("-80.00"))
-        assertTrue(text.contains("\"测试,备注\""))
+        assertTrue(text.contains("一、工资构成表"))
+        assertTrue(text.contains("二、工时统计表"))
+        assertTrue(text.contains("工作天数"))
+        assertTrue(!text.contains("每日工时明细"))
     }
 
     @Test
@@ -120,9 +123,13 @@ class ReportExporterTest {
         assertTrue(quarterData.totals.extraDeductionItems.any { it.first == "工服费" })
 
         val csv = String(ReportExporter.buildCsv(quarterData), Charsets.UTF_8)
-        assertTrue(csv.contains("一、工资汇总表"))
+        assertTrue(csv.contains("一、工资构成表"))
         assertTrue(csv.contains("社保"))
-        assertTrue(csv.contains("实发工资"))
+        assertTrue(csv.contains("工服费"))
+        assertTrue(csv.contains("高温补贴"))
+        assertTrue(csv.contains("应发合计"))
+        assertTrue(csv.contains("实发合计"))
+        assertTrue(csv.contains("二、工时统计表"))
 
         // 季度内 10 月、12 月都有工时记录，固定项目按 2 个月计入
         val secondRecord = record.copy(

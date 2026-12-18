@@ -346,220 +346,102 @@ object ReportExporter {
 
     // ---------------- CSV ----------------
 
-    fun buildCsv(data: ReportExportData): ByteArray {
-        val builder = StringBuilder()
-        builder.append(listOf("工资报表").joinToString(",") { csvCell(it) }).append("\n")
-        builder.append(listOf("薪资模式", data.profileName).joinToString(",") { csvCell(it) }).append("\n")
-        val party = partyInfo(data)
-        if (party.isNotBlank()) {
-            builder.append(listOf("公司/姓名/岗位", party).joinToString(",") { csvCell(it) }).append("\n")
-        }
-        builder.append(
-            listOf("统计期间", "${data.startDate} 至 ${data.endDate}").joinToString(",") { csvCell(it) }
-        ).append("\n\n")
-
-        val t = data.totals
-        val income = incomeBreakdown(data)
-        val deduction = deductionBreakdown(data)
-
-        // 一、工资汇总表
-        builder.append(listOf("一、工资汇总表").joinToString(",") { csvCell(it) }).append("\n")
-        builder.append(
-            listOf("收入项目", "金额（元）", "扣款项目", "金额（元）")
-                .joinToString(",") { csvCell(it) }
-        ).append("\n")
-        val rowCount = maxOf(income.size, deduction.size, 1)
-        for (i in 0 until rowCount) {
-            val inc = income.getOrNull(i) ?: ("" to null)
-            val ded = deduction.getOrNull(i) ?: ("" to null)
-            builder.append(
-                listOf(
-                    inc.first,
-                    inc.second?.let { money(it) } ?: "",
-                    ded.first,
-                    ded.second?.let { money(it) } ?: ""
-                ).joinToString(",") { csvCell(it) }
-            ).append("\n")
-        }
-        builder.append(
-            listOf("应发合计", money(t.grossPay), "扣款合计", money(t.deduction + t.fixedDeductionTotal))
-                .joinToString(",") { csvCell(it) }
-        ).append("\n")
-        builder.append(
-            listOf("实发工资", money(t.netPay), "", "").joinToString(",") { csvCell(it) }
-        ).append("\n\n")
-
-        // 二、每日工时明细
-        builder.append(listOf("二、每日工时明细").joinToString(",") { csvCell(it) }).append("\n")
-        val header = listOf(
-            "日期", "星期",
-            "正常工时(小时)", "平时加班(小时)", "休息日加班(小时)", "节假日加班(小时)",
-            "基本工资", "加班费", "绩效及提成", "奖金补贴", "扣款",
-            "当日工资", "备注"
-        )
-        builder.append(header.joinToString(",") { csvCell(it) }).append("\n")
-
-        data.rows.forEach { row ->
-            val values = listOf(
-                row.workDate,
-                row.weekday,
-                hours2(row.normalMinutes),
-                hours2(row.weekdayOvertimeMinutes),
-                hours2(row.restDayOvertimeMinutes),
-                hours2(row.holidayOvertimeMinutes),
-                money(row.normalPay),
-                money(row.overtimePay),
-                money(row.pieceAndCommission),
-                money(row.bonusAndAllowance),
-                money(row.deduction),
-                money(row.totalPay),
-                row.notes
+fun buildCsv(data: ReportExportData): ByteArray {
+        val lines = ArrayList<String>()
+        lines.add(csvCell("职工工资报表"))
+        if (data.company.isNotBlank()) lines.add(csvCell("单位") + "," + csvCell(data.company))
+        lines.add(csvCell("姓名") + "," + csvCell(data.personalName.ifBlank { data.profileName }))
+        if (data.jobTitle.isNotBlank()) lines.add(csvCell("岗位") + "," + csvCell(data.jobTitle))
+        lines.add(csvCell("统计期间") + "," + csvCell("${data.startDate} 至 ${data.endDate}"))
+        lines.add("")
+        lines.add(csvCell("一、工资构成表"))
+        lines.add(csvCell("项目") + "," + csvCell("金额（元）"))
+        compositionLines(data).forEach { line ->
+            lines.add(
+                csvCell(line.label) + "," +
+                        csvCell(if (line.amount != null) money(line.amount) else "")
             )
-            builder.append(values.joinToString(",") { csvCell(it) }).append("\n")
         }
-
-        val totalRow = listOf(
-            "合计", "",
-            hours2(t.normalMinutes),
-            hours2(t.weekdayOvertimeMinutes),
-            hours2(t.restDayOvertimeMinutes),
-            hours2(t.holidayOvertimeMinutes),
-            money(t.normalPay),
-            money(t.overtimePay),
-            money(t.pieceAndCommission),
-            money(t.bonusAndAllowance),
-            money(t.deduction),
-            money(t.totalPay),
-            ""
-        )
-        builder.append(totalRow.joinToString(",") { csvCell(it) }).append("\n")
-
-        val bytes = ByteArrayOutputStream()
-        // UTF-8 BOM，便于 Excel 正确识别中文
-        bytes.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
-        bytes.write(builder.toString().toByteArray(Charsets.UTF_8))
-        return bytes.toByteArray()
+        lines.add("")
+        lines.add(csvCell("二、工时统计表"))
+        lines.add(csvCell("项目") + "," + csvCell("数值"))
+        workStatLines(data).forEach { (label, value) ->
+            lines.add(csvCell(label) + "," + csvCell(value))
+        }
+        val content = lines.joinToString("\r\n")
+        return byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) +
+                content.toByteArray(Charsets.UTF_8)
     }
 
-    // ---------------- Excel (.xlsx) ----------------
-
     fun buildXlsx(data: ReportExportData): ByteArray {
-        val t = data.totals
-        val income = incomeBreakdown(data)
-        val deduction = deductionBreakdown(data)
-
-        // ---------- Sheet 1：工资汇总 ----------
-        val summary = StringBuilder()
-        summary.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
-        summary.append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>""")
-        summary.append("""<col min="1" max="1" width="24" customWidth="1"/>""")
-        summary.append("""<col min="2" max="2" width="16" customWidth="1"/>""")
-        summary.append("""<col min="3" max="3" width="24" customWidth="1"/>""")
-        summary.append("""<col min="4" max="4" width="16" customWidth="1"/>""")
-        summary.append("""</cols><sheetData>""")
-
+        // ---------- Sheet 1：工资构成 ----------
+        val composition = StringBuilder()
+        composition.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+        composition.append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>""")
+        composition.append("""<col min="1" max="1" width="28" customWidth="1"/>""")
+        composition.append("""<col min="2" max="2" width="18" customWidth="1"/>""")
+        composition.append("""</cols><sheetData>""")
         var r = 1
-        summary.append(stringRow(r++, "职工工资报表", style = 1))
-        val party = partyInfo(data)
-        if (party.isNotBlank()) summary.append(stringRow(r++, party))
-        summary.append(stringRow(r++, "统计期间：${data.startDate} 至 ${data.endDate}"))
+        composition.append(stringRow(r++, "职工工资报表", style = 1))
+        if (data.company.isNotBlank()) composition.append(stringRow(r++, data.company))
+        composition.append(
+            stringRow(
+                r++,
+                "姓名：${data.personalName.ifBlank { data.profileName }}" +
+                        (if (data.jobTitle.isNotBlank()) "    岗位：${data.jobTitle}" else "")
+            )
+        )
+        composition.append(stringRow(r++, "统计期间：${data.startDate} 至 ${data.endDate}"))
         r++
-        summary.append(stringRow(r++, "一、工资汇总表", style = 2))
-        summary.append("<row r=\"$r\">")
-        summary.append(strCell(1, r, "收入项目", style = 3))
-        summary.append(strCell(2, r, "金额（元）", style = 3))
-        summary.append(strCell(3, r, "扣款项目", style = 3))
-        summary.append(strCell(4, r, "金额（元）", style = 3))
-        summary.append("</row>")
+        composition.append(stringRow(r++, "一、工资构成表", style = 2))
+        composition.append("<row r=\"$r\">")
+        composition.append(strCell(1, r, "项目", style = 3))
+        composition.append(strCell(2, r, "金额（元）", style = 3))
+        composition.append("</row>")
         r++
-
-        val count = maxOf(income.size, deduction.size, 1)
-        for (i in 0 until count) {
-            val inc = income.getOrNull(i)
-            val ded = deduction.getOrNull(i)
-            summary.append("<row r=\"$r\">")
-            summary.append(strCell(1, r, inc?.first ?: "", style = 4))
-            if (inc != null) summary.append(numCell(2, r, inc.second, style = 5))
-            else summary.append(strCell(2, r, "", style = 4))
-            summary.append(strCell(3, r, ded?.first ?: "", style = 4))
-            if (ded != null) summary.append(numCell(4, r, ded.second, style = 5))
-            else summary.append(strCell(4, r, "", style = 4))
-            summary.append("</row>")
+        compositionLines(data).forEach { line ->
+            composition.append("<row r=\"$r\">")
+            when {
+                line.section -> {
+                    composition.append(strCell(1, r, line.label, style = 2))
+                    composition.append(strCell(2, r, "", style = 2))
+                }
+                line.bold -> {
+                    composition.append(strCell(1, r, line.label, style = 6))
+                    composition.append(numCell(2, r, line.amount ?: 0.0, style = 7))
+                }
+                else -> {
+                    composition.append(strCell(1, r, line.label, style = 4))
+                    composition.append(numCell(2, r, line.amount ?: 0.0, style = 5))
+                }
+            }
+            composition.append("</row>")
             r++
         }
-        summary.append("<row r=\"$r\">")
-        summary.append(strCell(1, r, "应发合计", style = 6))
-        summary.append(numCell(2, r, t.grossPay, style = 7))
-        summary.append(strCell(3, r, "扣款合计", style = 6))
-        summary.append(numCell(4, r, t.deduction + t.fixedDeductionTotal, style = 7))
-        summary.append("</row>")
-        r++
-        summary.append("<row r=\"$r\">")
-        summary.append(strCell(1, r, "实发工资", style = 6))
-        summary.append(numCell(2, r, t.netPay, style = 7))
-        summary.append(strCell(3, r, "", style = 6))
-        summary.append(strCell(4, r, "", style = 6))
-        summary.append("</row>")
-        summary.append("</sheetData></worksheet>")
+        composition.append("</sheetData></worksheet>")
 
-        // ---------- Sheet 2：每日工时明细 ----------
-        val detailHeaders = listOf(
-            "日期", "星期", "正常工时", "加班工时",
-            "基本工资", "加班费", "绩效提成", "奖金补贴",
-            "扣款", "当日工资", "备注"
-        )
-        val detail = StringBuilder()
-        detail.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
-        detail.append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>""")
-        detail.append("""<col min="1" max="1" width="14" customWidth="1"/>""")
-        detail.append("""<col min="2" max="2" width="8" customWidth="1"/>""")
-        detail.append("""<col min="3" max="4" width="11" customWidth="1"/>""")
-        detail.append("""<col min="5" max="10" width="13" customWidth="1"/>""")
-        detail.append("""<col min="11" max="11" width="30" customWidth="1"/>""")
-        detail.append("""</cols><sheetData>""")
-
-        var dr = 1
-        detail.append(stringRow(dr++, "二、每日工时明细", style = 2))
-        detail.append("<row r=\"$dr\">")
-        detailHeaders.forEachIndexed { idx, h ->
-            detail.append(strCell(idx + 1, dr, h, style = 3))
+        // ---------- Sheet 2：工时统计 ----------
+        val stats = StringBuilder()
+        stats.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+        stats.append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>""")
+        stats.append("""<col min="1" max="1" width="24" customWidth="1"/>""")
+        stats.append("""<col min="2" max="2" width="20" customWidth="1"/>""")
+        stats.append("""</cols><sheetData>""")
+        var sr = 1
+        stats.append(stringRow(sr++, "二、工时统计表", style = 2))
+        stats.append("<row r=\"$sr\">")
+        stats.append(strCell(1, sr, "项目", style = 3))
+        stats.append(strCell(2, sr, "数值", style = 3))
+        stats.append("</row>")
+        sr++
+        workStatLines(data).forEach { (label, value) ->
+            stats.append("<row r=\"$sr\">")
+            stats.append(strCell(1, sr, label, style = 4))
+            stats.append(strCell(2, sr, value, style = 8))
+            stats.append("</row>")
+            sr++
         }
-        detail.append("</row>")
-        dr++
-
-        data.rows.forEach { row ->
-            val ot = row.weekdayOvertimeMinutes + row.restDayOvertimeMinutes + row.holidayOvertimeMinutes
-            detail.append("<row r=\"$dr\">")
-            detail.append(strCell(1, dr, row.workDate, style = 8))
-            detail.append(strCell(2, dr, row.weekday, style = 8))
-            detail.append(numCell(3, dr, row.normalMinutes / 60.0, style = 5))
-            detail.append(numCell(4, dr, ot / 60.0, style = 5))
-            detail.append(numCell(5, dr, row.normalPay, style = 5))
-            detail.append(numCell(6, dr, row.overtimePay, style = 5))
-            detail.append(numCell(7, dr, row.pieceAndCommission, style = 5))
-            detail.append(numCell(8, dr, row.bonusAndAllowance, style = 5))
-            detail.append(numCell(9, dr, row.deduction, style = 5))
-            detail.append(numCell(10, dr, row.totalPay, style = 5))
-            detail.append(strCell(11, dr, row.notes, style = 4))
-            detail.append("</row>")
-            dr++
-        }
-
-        val totalOt = t.weekdayOvertimeMinutes + t.restDayOvertimeMinutes + t.holidayOvertimeMinutes
-        detail.append("<row r=\"$dr\">")
-        detail.append(strCell(1, dr, "合计", style = 6))
-        detail.append(strCell(2, dr, "", style = 6))
-        detail.append(numCell(3, dr, t.normalMinutes / 60.0, style = 7))
-        detail.append(numCell(4, dr, totalOt / 60.0, style = 7))
-        detail.append(numCell(5, dr, t.normalPay, style = 7))
-        detail.append(numCell(6, dr, t.overtimePay, style = 7))
-        detail.append(numCell(7, dr, t.pieceAndCommission, style = 7))
-        detail.append(numCell(8, dr, t.bonusAndAllowance, style = 7))
-        detail.append(numCell(9, dr, t.deduction, style = 7))
-        detail.append(numCell(10, dr, t.totalPay, style = 7))
-        detail.append(strCell(11, dr, "", style = 6))
-        detail.append("</row>")
-        detail.append("</sheetData></worksheet>")
+        stats.append("</sheetData></worksheet>")
 
         val contentTypes = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -578,7 +460,7 @@ object ReportExporter {
 
         val workbook = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheets><sheet name="工资汇总" sheetId="1" r:id="rId1"/><sheet name="每日工时明细" sheetId="2" r:id="rId2"/></sheets>
+<sheets><sheet name="工资构成" sheetId="1" r:id="rId1"/><sheet name="工时统计" sheetId="2" r:id="rId2"/></sheets>
 </workbook>"""
 
         val workbookRels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -588,7 +470,6 @@ object ReportExporter {
 <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>"""
 
-        // 样式：0 默认；1 标题；2 章节标题；3 表头；4 文本边框；5 金额边框；6 合计文本；7 合计金额；8 居中边框
         val styles = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>
@@ -616,8 +497,8 @@ object ReportExporter {
             "xl/workbook.xml" to workbook,
             "xl/_rels/workbook.xml.rels" to workbookRels,
             "xl/styles.xml" to styles,
-            "xl/worksheets/sheet1.xml" to summary.toString(),
-            "xl/worksheets/sheet2.xml" to detail.toString()
+            "xl/worksheets/sheet1.xml" to composition.toString(),
+            "xl/worksheets/sheet2.xml" to stats.toString()
         )
     }
 
@@ -626,203 +507,124 @@ object ReportExporter {
         return "<row r=\"$row\"><c r=\"A$row\" t=\"inlineStr\"$s><is><t xml:space=\"preserve\">${xmlEscape(value)}</t></is></c></row>"
     }
 
-    private fun headerRow(row: Int, headers: List<String>): String {
-        val builder = StringBuilder("<row r=\"$row\">")
-        headers.forEachIndexed { index, value ->
-            builder.append(strCell(index + 1, row, value, style = 1))
-        }
-        builder.append("</row>")
-        return builder.toString()
-    }
-
     private fun strCell(column: Int, row: Int, value: String, style: Int = 0): String {
+        val ref = columnLetter(column) + row
         val s = if (style != 0) " s=\"$style\"" else ""
-        return "<c r=\"${columnLetter(column)}$row\" t=\"inlineStr\"$s><is><t xml:space=\"preserve\">${xmlEscape(value)}</t></is></c>"
+        return "<c r=\"$ref\" t=\"inlineStr\"$s><is><t xml:space=\"preserve\">${xmlEscape(value)}</t></is></c>"
     }
 
     private fun numCell(column: Int, row: Int, value: Double, style: Int = 0): String {
+        val ref = columnLetter(column) + row
         val s = if (style != 0) " s=\"$style\"" else ""
-        return "<c r=\"${columnLetter(column)}$row\"$s><v>$value</v></c>"
+        return "<c r=\"$ref\"$s><v>$value</v></c>"
     }
 
     private fun columnLetter(column: Int): String {
         var n = column
-        val builder = StringBuilder()
+        val sb = StringBuilder()
         while (n > 0) {
-            val remainder = (n - 1) % 26
-            builder.insert(0, ('A'.code + remainder).toChar())
+            val rem = (n - 1) % 26
+            sb.insert(0, ('A' + rem))
             n = (n - 1) / 26
         }
-        return builder.toString()
+        return sb.toString()
     }
 
-    // ---------------- Word (.docx) ----------------
-
     fun buildDocx(data: ReportExportData): ByteArray {
-        val headers = listOf(
-            "日期", "星期", "正常工时", "加班工时",
-            "基本工资", "加班费", "绩效及提成", "奖金补贴", "扣款", "实发工资", "备注"
-        )
-
         val body = StringBuilder()
-
-        body.append(paragraph("工资报表", bold = true, sizeHalfPt = 32))
-        body.append(paragraph("薪资模式：${data.profileName}"))
-        if (partyInfo(data).isNotBlank()) {
-            body.append(paragraph(partyInfo(data)))
+        body.append(
+            paragraph(
+                data.company.ifBlank { "职工工资报表" },
+                bold = true,
+                sizeHalfPt = 32
+            ).replace("<w:jc w:val=\"left\"/>", "<w:jc w:val=\"center\"/>")
+        )
+        if (data.company.isNotBlank()) {
+            body.append(
+                paragraph("职工工资报表", bold = true, sizeHalfPt = 28)
+                    .replace("<w:jc w:val=\"left\"/>", "<w:jc w:val=\"center\"/>")
+            )
         }
+        body.append(paragraph(partyInfo(data)))
         body.append(paragraph("统计期间：${data.startDate} 至 ${data.endDate}"))
+        body.append(paragraph(" "))
 
-        val tableProps =
-            """<w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/><w:tblBorders>""" +
-                    """<w:top w:val="single" w:sz="4" w:space="0" w:color="999999"/>""" +
-                    """<w:left w:val="single" w:sz="4" w:space="0" w:color="999999"/>""" +
-                    """<w:bottom w:val="single" w:sz="4" w:space="0" w:color="999999"/>""" +
-                    """<w:right w:val="single" w:sz="4" w:space="0" w:color="999999"/>""" +
-                    """<w:insideH w:val="single" w:sz="4" w:space="0" w:color="999999"/>""" +
-                    """<w:insideV w:val="single" w:sz="4" w:space="0" w:color="999999"/>""" +
-                    """</w:tblBorders></w:tblPr>"""
-
-        val t = data.totals
-        val income = incomeBreakdown(data)
-        val deduction = deductionBreakdown(data)
-
-        // 一、工资汇总表（收入项目 / 金额 / 扣款项目 / 金额）
-        body.append(paragraph("一、工资汇总表", bold = true, sizeHalfPt = 22))
-        val summaryWidths = listOf(5000, 2700, 5000, 2698)
+        body.append(paragraph("一、工资构成表", bold = true, sizeHalfPt = 24))
+        val tableWidths = listOf(10600, 4798)
         body.append("<w:tbl>")
         body.append(tableProps)
         body.append("<w:tblGrid>")
-        summaryWidths.forEach { body.append("<w:gridCol w:w=\"$it\"/>") }
+        tableWidths.forEach { body.append("<w:gridCol w:w=\"$it\"/>") }
         body.append("</w:tblGrid>")
         body.append(
             tableRowSized(
-                listOf("收入项目", "金额（元）", "扣款项目", "金额（元）"),
-                summaryWidths,
+                listOf("项目", "金额（元）"),
+                tableWidths,
                 bold = true,
-                fontSize = 16,
-                aligns = listOf("left", "right", "left", "right"),
+                fontSize = 18,
+                aligns = listOf("left", "right"),
                 shaded = true
             )
         )
-        val summaryCount = maxOf(income.size, deduction.size, 1)
-        for (i in 0 until summaryCount) {
-            val inc = income.getOrNull(i)
-            val ded = deduction.getOrNull(i)
-            body.append(
-                tableRowSized(
-                    listOf(
-                        inc?.first ?: "",
-                        inc?.let { money(it.second) } ?: "",
-                        ded?.first ?: "",
-                        ded?.let { money(it.second) } ?: ""
-                    ),
-                    summaryWidths,
-                    aligns = listOf("left", "right", "left", "right")
+        compositionLines(data).forEach { line ->
+            if (line.section) {
+                body.append(
+                    tableRowSized(
+                        listOf(line.label, ""),
+                        tableWidths,
+                        bold = true,
+                        fontSize = 17,
+                        aligns = listOf("left", "right"),
+                        shaded = true
+                    )
                 )
-            )
+            } else {
+                body.append(
+                    tableRowSized(
+                        listOf(line.label, money(line.amount ?: 0.0)),
+                        tableWidths,
+                        bold = line.bold,
+                        fontSize = if (line.bold) 18 else 17,
+                        aligns = listOf("left", "right"),
+                        shaded = line.bold
+                    )
+                )
+            }
         }
-        body.append(
-            tableRowSized(
-                listOf(
-                    "应发合计", money(t.grossPay),
-                    "扣款合计", money(t.deduction + t.fixedDeductionTotal)
-                ),
-                summaryWidths,
-                bold = true,
-                aligns = listOf("left", "right", "left", "right"),
-                shaded = true
-            )
-        )
-        body.append(
-            tableRowSized(
-                listOf("实发工资", money(t.netPay), "", ""),
-                summaryWidths,
-                bold = true,
-                aligns = listOf("left", "right", "left", "right"),
-                shaded = true
-            )
-        )
         body.append("</w:tbl>")
         body.append(paragraph(" "))
 
-        // 二、每日工时明细
-        body.append(paragraph("二、每日工时明细", bold = true, sizeHalfPt = 22))
-        val detailWidths = listOf(1300, 650, 900, 900, 1300, 1300, 1350, 1350, 1150, 1350, 3848)
-        val detailAligns = listOf(
-            "center", "center", "right", "right", "right", "right",
-            "right", "right", "right", "right", "left"
-        )
+        body.append(paragraph("二、工时统计表", bold = true, sizeHalfPt = 24))
+        val statWidths = listOf(10600, 4798)
         body.append("<w:tbl>")
         body.append(tableProps)
         body.append("<w:tblGrid>")
-        detailWidths.forEach { body.append("<w:gridCol w:w=\"$it\"/>") }
+        statWidths.forEach { body.append("<w:gridCol w:w=\"$it\"/>") }
         body.append("</w:tblGrid>")
         body.append(
             tableRowSized(
-                headers,
-                detailWidths,
+                listOf("项目", "数值"),
+                statWidths,
                 bold = true,
-                fontSize = 16,
-                aligns = listOf("center") + List(9) { "right" } + listOf("left"),
+                fontSize = 18,
+                aligns = listOf("left", "right"),
                 shaded = true
             )
         )
-
-        data.rows.forEach { row ->
-            val overtimeMinutes = row.weekdayOvertimeMinutes +
-                    row.restDayOvertimeMinutes +
-                    row.holidayOvertimeMinutes
+        workStatLines(data).forEach { (label, value) ->
             body.append(
                 tableRowSized(
-                    listOf(
-                        row.workDate,
-                        row.weekday,
-                        hours2(row.normalMinutes),
-                        hours2(overtimeMinutes),
-                        money(row.normalPay),
-                        money(row.overtimePay),
-                        money(row.pieceAndCommission),
-                        money(row.bonusAndAllowance),
-                        money(row.deduction),
-                        money(row.totalPay),
-                        row.notes
-                    ),
-                    detailWidths,
-                    aligns = detailAligns
+                    listOf(label, value),
+                    statWidths,
+                    fontSize = 17,
+                    aligns = listOf("left", "right")
                 )
             )
         }
-
-        val overtimeMinutes = t.weekdayOvertimeMinutes +
-                t.restDayOvertimeMinutes +
-                t.holidayOvertimeMinutes
-        body.append(
-            tableRowSized(
-                listOf(
-                    "合计", "",
-                    hours2(t.normalMinutes),
-                    hours2(overtimeMinutes),
-                    money(t.normalPay),
-                    money(t.overtimePay),
-                    money(t.pieceAndCommission),
-                    money(t.bonusAndAllowance),
-                    money(t.deduction),
-                    money(t.totalPay),
-                    ""
-                ),
-                detailWidths,
-                bold = true,
-                aligns = detailAligns,
-                shaded = true
-            )
-        )
         body.append("</w:tbl>")
 
-        val document = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-<w:body>$body<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body>
-</w:document>"""
+        val documentXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>$body<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="1134" w:right="720" w:bottom="1134" w:left="720" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>"""
 
         val contentTypes = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -839,25 +641,30 @@ object ReportExporter {
         return zipOf(
             "[Content_Types].xml" to contentTypes,
             "_rels/.rels" to rootRels,
-            "word/document.xml" to document
+            "word/document.xml" to documentXml
         )
     }
 
     private fun paragraph(text: String, bold: Boolean = false, sizeHalfPt: Int = 20): String {
-        val rPr = buildString {
-            append("<w:rPr>")
-            if (bold) append("<w:b/>")
-            append("<w:sz w:val=\"$sizeHalfPt\"/>")
-            append("</w:rPr>")
-        }
-        return "<w:p><w:r>$rPr<w:t xml:space=\"preserve\">${xmlEscape(text)}</w:t></w:r></w:p>"
+        val runProps = if (bold) "<w:b/><w:sz w:val=\"$sizeHalfPt\"/>" else "<w:sz w:val=\"$sizeHalfPt\"/>"
+        return "<w:p><w:pPr><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr>$runProps</w:rPr><w:t xml:space=\"preserve\">${xmlEscape(text)}</w:t></w:r></w:p>"
     }
+
+    private val tableProps =
+        """<w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/><w:tblBorders>""" +
+                """<w:top w:val="single" w:sz="4" w:color="999999"/>""" +
+                """<w:left w:val="single" w:sz="4" w:color="999999"/>""" +
+                """<w:bottom w:val="single" w:sz="4" w:color="999999"/>""" +
+                """<w:right w:val="single" w:sz="4" w:color="999999"/>""" +
+                """<w:insideH w:val="single" w:sz="4" w:color="999999"/>""" +
+                """<w:insideV w:val="single" w:sz="4" w:color="999999"/>""" +
+                """</w:tblBorders></w:tblPr>"""
 
     private fun tableRowSized(
         cells: List<String>,
         widths: List<Int>,
         bold: Boolean = false,
-        fontSize: Int = 16,
+        fontSize: Int = 17,
         aligns: List<String> = List(cells.size) { "left" },
         shaded: Boolean = false
     ): String {
@@ -882,80 +689,55 @@ object ReportExporter {
         return builder.toString()
     }
 
-    private fun tableRow(
-        cells: List<String>,
-        bold: Boolean = false,
-        fontSize: Int = 16
-    ): String {
-        val builder = StringBuilder("<w:tr>")
-        cells.forEach { cell ->
-            builder.append("<w:tc><w:p><w:r><w:rPr>")
-            if (bold) builder.append("<w:b/>")
-            builder.append("<w:sz w:val=\"$fontSize\"/></w:rPr>")
-            builder.append("<w:t xml:space=\"preserve\">${xmlEscape(cell)}</w:t>")
-            builder.append("</w:r></w:p></w:tc>")
-        }
-        builder.append("</w:tr>")
-        return builder.toString()
-    }
-
-    // ---------------- PDF ----------------
-
     fun buildPdf(data: ReportExportData): ByteArray {
+        val document = PdfDocument()
         val pageWidth = 842
         val pageHeight = 595
         val margin = 24f
-        val document = PdfDocument()
+        val tableLeft = margin
+        val tableWidth = pageWidth - margin * 2
 
         val titlePaint = Paint().apply {
             isAntiAlias = true
-            textSize = 18f
+            color = android.graphics.Color.BLACK
+            textSize = 16f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            color = android.graphics.Color.rgb(25, 59, 104)
+            textAlign = Paint.Align.CENTER
         }
         val textPaint = Paint().apply {
             isAntiAlias = true
-            textSize = 10f
-            color = android.graphics.Color.rgb(40, 52, 68)
+            color = android.graphics.Color.rgb(60, 60, 60)
+            textSize = 9.5f
         }
-        val smallPaint = Paint().apply {
+        val sectionPaint = Paint().apply {
             isAntiAlias = true
-            textSize = 8.5f
-            color = android.graphics.Color.rgb(40, 52, 68)
-        }
-        val boldSmallPaint = Paint().apply {
-            isAntiAlias = true
-            textSize = 8.5f
+            color = android.graphics.Color.BLACK
+            textSize = 11f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            color = android.graphics.Color.rgb(40, 52, 68)
         }
-        val linePaint = Paint().apply {
+        val cellPaint = Paint().apply {
             isAntiAlias = true
-            strokeWidth = 0.5f
-            color = android.graphics.Color.rgb(210, 216, 224)
+            color = android.graphics.Color.rgb(40, 40, 40)
+            textSize = 9.5f
         }
-
-        val headers = listOf(
-            "日期", "正常工时", "加班工时",
-            "基本工资", "加班费", "绩效提成", "奖金补贴",
-            "扣款", "当日工资", "备注"
-        )
-        val widths = listOf(88f, 46f, 46f, 58f, 56f, 58f, 58f, 52f, 64f, 268f)
-        val aligns = listOf("left", "right", "right", "right", "right", "right", "right", "right", "right", "left")
-
+        val boldCellPaint = Paint().apply {
+            isAntiAlias = true
+            color = android.graphics.Color.BLACK
+            textSize = 9.5f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
         val borderPaint = Paint().apply {
             isAntiAlias = true
             style = Paint.Style.STROKE
-            strokeWidth = 0.7f
-            color = android.graphics.Color.rgb(120, 130, 140)
+            strokeWidth = 0.6f
+            color = android.graphics.Color.rgb(150, 150, 150)
         }
-        val fillPaint = Paint().apply {
+        val headerFill = Paint().apply {
             isAntiAlias = true
             style = Paint.Style.FILL
             color = android.graphics.Color.rgb(237, 242, 247)
         }
-
-        val netFillPaint = Paint().apply {
+        val highlightFill = Paint().apply {
             isAntiAlias = true
             style = Paint.Style.FILL
             color = android.graphics.Color.rgb(226, 236, 248)
@@ -971,278 +753,212 @@ object ReportExporter {
             paint: Paint,
             align: String
         ) {
-            val cellPaint = Paint(paint)
-            cellPaint.textAlign = when (align) {
+            val p = Paint(paint)
+            p.textAlign = when (align) {
                 "right" -> Paint.Align.RIGHT
                 "center" -> Paint.Align.CENTER
                 else -> Paint.Align.LEFT
             }
-            val padding = 4f
-            val maxWidth = width - padding * 2
+            val pad = 5f
             val tx = when (align) {
-                "right" -> x + width - padding
+                "right" -> x + width - pad
                 "center" -> x + width / 2f
-                else -> x + padding
+                else -> x + pad
             }
             canvas.drawText(
-                fitText(cellPaint, text, maxWidth),
+                fitText(p, text, width - pad * 2),
                 tx,
-                rowTop + rowHeight - 4.5f,
-                cellPaint
+                rowTop + rowHeight - 5f,
+                p
             )
         }
 
-        fun drawGridRow(
+        fun drawTwoColTableRow(
             canvas: Canvas,
-            top: Float,
-            cells: List<String>,
-            isHeader: Boolean,
+            y: Float,
+            label: String,
+            amount: String,
+            labelWidth: Float,
+            rowHeight: Float,
             bold: Boolean,
-            fieldAligns: List<String> = aligns,
-            rowHeight: Float = 15f,
-            highlight: Boolean = false
+            shaded: Boolean,
+            highlight: Boolean,
+            section: Boolean = false
         ): Float {
-            val left = margin
-            val right = pageWidth - margin
-            if (isHeader) {
-                canvas.drawRect(left, top, right, top + rowHeight, fillPaint)
+            val right = tableLeft + tableWidth
+            if (shaded) {
+                canvas.drawRect(tableLeft, y, right, y + rowHeight, headerFill)
             } else if (highlight) {
-                canvas.drawRect(left, top, right, top + rowHeight, netFillPaint)
+                canvas.drawRect(tableLeft, y, right, y + rowHeight, highlightFill)
             }
-            var x = left
-            cells.forEachIndexed { index, cell ->
-                val paint = if (isHeader || bold) boldSmallPaint else smallPaint
+            drawCell(
+                canvas, label, tableLeft, y, labelWidth, rowHeight,
+                if (bold || section) boldCellPaint else cellPaint, "left"
+            )
+            if (amount.isNotBlank()) {
                 drawCell(
-                    canvas,
-                    cell,
-                    x,
-                    top,
-                    widths[index],
-                    rowHeight,
-                    paint,
-                    fieldAligns.getOrElse(index) { "left" }
-                )
-                x += widths[index]
-            }
-            canvas.drawRect(left, top, right, top + rowHeight, borderPaint)
-            x = left
-            for (i in 0 until widths.size - 1) {
-                x += widths[i]
-                canvas.drawLine(x, top, x, top + rowHeight, borderPaint)
-            }
-            return top + rowHeight
-        }
-
-        fun drawHeader(canvas: Canvas, y: Float) {
-            drawGridRow(
-                canvas,
-                y,
-                headers,
-                isHeader = true,
-                bold = true,
-                rowHeight = 17f
-            )
-        }
-
-        fun drawSummaryTable(canvas: Canvas, startY: Float): Float {
-            val t = data.totals
-            val income = incomeBreakdown(data)
-            val deduction = deductionBreakdown(data)
-            val colWidths = listOf(270f, 125f, 274f, 125f)
-            val summaryAligns = listOf("left", "right", "left", "right")
-            val tableLeft = margin
-            val rowH = 16f
-            var y = startY
-
-            canvas.drawText("一、工资汇总表", margin, y, boldSmallPaint)
-            y += 8f
-
-            fun drawRow(
-                cells: List<String>,
-                isHeader: Boolean,
-                bold: Boolean,
-                highlight: Boolean = false
-            ) {
-                val right = tableLeft + colWidths.sum()
-                if (isHeader) {
-                    canvas.drawRect(tableLeft, y, right, y + rowH, fillPaint)
-                } else if (highlight) {
-                    canvas.drawRect(tableLeft, y, right, y + rowH, netFillPaint)
-                }
-                var x = tableLeft
-                cells.forEachIndexed { index, cell ->
-                    val paint = if (isHeader || bold) boldSmallPaint else smallPaint
-                    drawCell(
-                        canvas,
-                        cell,
-                        x,
-                        y,
-                        colWidths[index],
-                        rowH,
-                        paint,
-                        summaryAligns[index]
-                    )
-                    x += colWidths[index]
-                }
-                canvas.drawRect(tableLeft, y, right, y + rowH, borderPaint)
-                x = tableLeft
-                for (i in 0 until colWidths.size - 1) {
-                    x += colWidths[i]
-                    canvas.drawLine(x, y, x, y + rowH, borderPaint)
-                }
-                y += rowH
-            }
-
-            drawRow(listOf("收入项目", "金额（元）", "扣款项目", "金额（元）"), true, true)
-            val count = maxOf(income.size, deduction.size, 1)
-            for (i in 0 until count) {
-                val inc = income.getOrNull(i)
-                val ded = deduction.getOrNull(i)
-                drawRow(
-                    listOf(
-                        inc?.first ?: "",
-                        inc?.let { money(it.second) } ?: "",
-                        ded?.first ?: "",
-                        ded?.let { money(it.second) } ?: ""
-                    ),
-                    false,
-                    false
+                    canvas, amount, tableLeft + labelWidth, y,
+                    tableWidth - labelWidth, rowHeight,
+                    if (bold) boldCellPaint else cellPaint, "right"
                 )
             }
-            drawRow(
-                listOf(
-                    "应发合计", money(t.grossPay),
-                    "扣款合计", money(t.deduction + t.fixedDeductionTotal)
-                ),
-                false,
-                true
-            )
-            drawRow(
-                listOf("实发工资", money(t.netPay), "", ""),
-                false,
-                true,
-                highlight = true
-            )
-            return y
+            canvas.drawRect(tableLeft, y, right, y + rowHeight, borderPaint)
+            canvas.drawLine(tableLeft + labelWidth, y, tableLeft + labelWidth, y + rowHeight, borderPaint)
+            return y + rowHeight
         }
 
-        fun newPage(first: Boolean): Triple<PdfDocument.Page, Canvas, Float> {
+        data class PdfPage(val page: PdfDocument.Page, val canvas: Canvas, var y: Float)
+        var pageIndex = 0
+
+        fun startPage(first: Boolean): PdfPage {
             val page = document.startPage(
                 PdfDocument.PageInfo.Builder(pageWidth, pageHeight, document.pages.size + 1).create()
             )
             val canvas = page.canvas
-            var y = margin + 18f
-
+            var y = margin + 16f
             if (first) {
-                titlePaint.textAlign = Paint.Align.CENTER
-                val centerX = pageWidth / 2f
                 if (data.company.isNotBlank()) {
-                    canvas.drawText(data.company, centerX, y, titlePaint)
+                    canvas.drawText(data.company, pageWidth / 2f, y, titlePaint)
                     y += 18f
                 }
-                canvas.drawText("职工工资报表", centerX, y, titlePaint)
-                y += 16f
-
+                canvas.drawText("职工工资报表", pageWidth / 2f, y, titlePaint)
+                y += 17f
                 val party = partyInfo(data)
                 if (party.isNotBlank()) {
                     canvas.drawText(party, margin, y, textPaint)
-                    y += 14f
+                    y += 13f
                 }
-                canvas.drawText(
-                    "统计期间：${data.startDate} 至 ${data.endDate}",
-                    margin, y, textPaint
-                )
+                canvas.drawText("统计期间：${data.startDate} 至 ${data.endDate}", margin, y, textPaint)
                 y += 18f
-                y = drawSummaryTable(canvas, y)
-                y += 18f
-                canvas.drawText("二、每日工时明细", margin, y, boldSmallPaint)
-                y += 10f
             }
-
-            drawHeader(canvas, y)
-            return Triple(page, canvas, y + 17f)
+            return PdfPage(page, canvas, y)
         }
 
-        var firstPageInfo = newPage(true)
-        var currentPage = firstPageInfo.first
-        var canvas = firstPageInfo.second
-        var y = firstPageInfo.third
-
-        val lineHeight = 15f
+        var current = startPage(true)
         val bottomLimit = pageHeight - 28f
+        val rowHeight = 16f
+        val labelWidth = 520f
 
-        fun ensureSpace() {
-            if (y + lineHeight > bottomLimit) {
-                document.finishPage(currentPage)
-                val nextPageInfo = newPage(false)
-                currentPage = nextPageInfo.first
-                canvas = nextPageInfo.second
-                y = nextPageInfo.third
+        fun ensureSpace(needed: Float = rowHeight + 20f) {
+            if (current.y + needed > bottomLimit) {
+                document.finishPage(current.page)
+                current = startPage(false)
             }
         }
 
-        data.rows.forEach { row ->
+        // 一、工资构成表
+        current.canvas.drawText("一、工资构成表", margin, current.y, sectionPaint)
+        current.y += 8f
+        ensureSpace()
+        current.y = drawTwoColTableRow(
+            current.canvas, current.y, "项目", "金额（元）",
+            labelWidth, rowHeight + 2f, true, true, false
+        )
+        compositionLines(data).forEach { line ->
             ensureSpace()
-            val overtimeMinutes = row.weekdayOvertimeMinutes +
-                    row.restDayOvertimeMinutes +
-                    row.holidayOvertimeMinutes
-            val cells = listOf(
-                "${row.workDate} ${row.weekday}",
-                hours2(row.normalMinutes),
-                hours2(overtimeMinutes),
-                money(row.normalPay),
-                money(row.overtimePay),
-                money(row.pieceAndCommission),
-                money(row.bonusAndAllowance),
-                money(row.deduction),
-                money(row.totalPay),
-                row.notes
-            )
-            y = drawGridRow(
-                canvas,
-                y,
-                cells,
-                isHeader = false,
-                bold = false
+            val amountText = if (line.amount != null) money(line.amount) else ""
+            current.y = drawTwoColTableRow(
+                current.canvas, current.y, line.label, amountText,
+                labelWidth, rowHeight,
+                bold = line.bold, shaded = line.section,
+                highlight = line.bold, section = line.section
             )
         }
 
+        // 二、工时统计表
+        current.y += 16f
+        ensureSpace(60f)
+        current.canvas.drawText("二、工时统计表", margin, current.y, sectionPaint)
+        current.y += 8f
         ensureSpace()
-
-        val t = data.totals
-        val overtimeMinutes = t.weekdayOvertimeMinutes +
-                t.restDayOvertimeMinutes +
-                t.holidayOvertimeMinutes
-        val totalCells = listOf(
-            "合计",
-            hours2(t.normalMinutes),
-            hours2(overtimeMinutes),
-            money(t.normalPay),
-            money(t.overtimePay),
-            money(t.pieceAndCommission),
-            money(t.bonusAndAllowance),
-            money(t.deduction),
-            money(t.totalPay),
-            ""
+        current.y = drawTwoColTableRow(
+            current.canvas, current.y, "项目", "数值",
+            labelWidth, rowHeight + 2f, true, true, false
         )
-        y = drawGridRow(
-            canvas,
-            y,
-            totalCells,
-            isHeader = false,
-            bold = true,
-            highlight = true
-        )
+        workStatLines(data).forEach { (label, value) ->
+            ensureSpace()
+            current.y = drawTwoColTableRow(
+                current.canvas, current.y, label, value,
+                labelWidth, rowHeight, false, false, false
+            )
+        }
 
-        document.finishPage(currentPage)
-
+        document.finishPage(current.page)
         val output = ByteArrayOutputStream()
         document.writeTo(output)
         document.close()
         return output.toByteArray()
     }
 
-    private fun fitText(paint: Paint, text: String, maxWidth: Float): String {
+    data class ReportExportLine(
+        val label: String,
+        val amount: Double? = null,
+        val bold: Boolean = false,
+        val section: Boolean = false
+    )
+
+    fun compositionLines(data: ReportExportData): List<ReportExportLine> {
+        val t = data.totals
+        fun showIfPositive(value: Double): Boolean = kotlin.math.abs(value) > 0.0001
+        val lines = ArrayList<ReportExportLine>()
+
+        if (showIfPositive(t.normalPay)) lines.add(ReportExportLine("基本工资", t.normalPay))
+        if (showIfPositive(t.overtimePay)) lines.add(ReportExportLine("加班工资", t.overtimePay))
+        if (showIfPositive(t.pieceAndCommission)) lines.add(ReportExportLine("计件及提成", t.pieceAndCommission))
+        if (showIfPositive(t.bonusAndAllowance)) lines.add(ReportExportLine("奖金及补贴", t.bonusAndAllowance))
+        val recordItemCount = listOf(
+            t.normalPay, t.overtimePay, t.pieceAndCommission, t.bonusAndAllowance, t.deduction
+        ).count { showIfPositive(it) }
+        if (recordItemCount > 1) lines.add(ReportExportLine("收入小计", t.recordGrossPay, bold = true))
+        if (showIfPositive(t.deduction)) lines.add(ReportExportLine("扣款", -t.deduction))
+
+        val hasFixedItems = listOf(
+            t.fixedBonus, t.fixedAllowance,
+            t.socialSecurity, t.housingFund,
+            t.annuity, t.otherFixedDeduction
+        ).any { showIfPositive(it) } ||
+                t.extraIncomeItems.isNotEmpty() ||
+                t.extraDeductionItems.isNotEmpty()
+        if (hasFixedItems) {
+            lines.add(ReportExportLine("固定项目", section = true))
+            if (showIfPositive(t.fixedBonus)) lines.add(ReportExportLine("固定奖金", t.fixedBonus))
+            if (showIfPositive(t.fixedAllowance)) lines.add(ReportExportLine("固定补贴", t.fixedAllowance))
+            if (showIfPositive(t.socialSecurity)) lines.add(ReportExportLine("社保", -t.socialSecurity))
+            if (showIfPositive(t.housingFund)) lines.add(ReportExportLine("公积金", -t.housingFund))
+            if (showIfPositive(t.annuity)) lines.add(ReportExportLine("年金", -t.annuity))
+            if (showIfPositive(t.otherFixedDeduction)) {
+                lines.add(ReportExportLine("其他固定扣款", -t.otherFixedDeduction))
+            }
+            t.extraIncomeItems.forEach { (name, amount) ->
+                if (showIfPositive(amount)) lines.add(ReportExportLine(name, amount))
+            }
+            t.extraDeductionItems.forEach { (name, amount) ->
+                if (showIfPositive(amount)) lines.add(ReportExportLine(name, -amount))
+            }
+        }
+
+        lines.add(ReportExportLine("应发合计", t.grossPay, bold = true))
+        val totalDeduction = t.deduction + t.fixedDeductionTotal
+        if (showIfPositive(totalDeduction)) {
+            lines.add(ReportExportLine("扣款合计", -totalDeduction, bold = true))
+        }
+        lines.add(ReportExportLine("实发合计", t.netPay, bold = true))
+        return lines
+    }
+
+    fun workStatLines(data: ReportExportData): List<Pair<String, String>> {
+        val t = data.totals
+        val overtimeMinutes = t.weekdayOvertimeMinutes +
+                t.restDayOvertimeMinutes +
+                t.holidayOvertimeMinutes
+        val workDays = data.rows.map { it.workDate }.distinct().size
+        return listOf(
+            "正常工时" to "${hours2(t.normalMinutes)} 小时",
+            "加班工时" to "${hours2(overtimeMinutes)} 小时",
+            "工作天数" to "$workDays 天"
+        )
+    }
+        private fun fitText(paint: Paint, text: String, maxWidth: Float): String {
         if (text.isEmpty() || paint.measureText(text) <= maxWidth) return text
         var end = text.length
         while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {
@@ -1308,5 +1024,6 @@ object ReportExporter {
         return String.format(Locale.CHINA, "%.1f", minutes / 60.0)
     }
 }
+
 
 
