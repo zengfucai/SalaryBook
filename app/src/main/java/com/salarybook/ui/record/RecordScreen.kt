@@ -3,6 +3,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,8 +17,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.salarybook.data.BackupManager
 import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.SalaryDatabase
@@ -636,7 +640,7 @@ fun RecordScreen(
             }
         }
 
-        // 工作时段和模板管理
+        // 工作时段：主界面仅显示已选中的紧凑时间段，详细设置统一在「工作时段管理」中
         item {
             Card {
                 Column(
@@ -660,56 +664,60 @@ fun RecordScreen(
                                 showTemplateDialog = true
                             }
                         ) {
-                            Text("模板管理")
-                        }
-
-                        TextButton(
-                            onClick = {
-                                segments = segments + WorkSegment(
-                                    id = UUID.randomUUID().toString(),
-                                    startTime = "09:00",
-                                    endTime = "18:00"
-                                )
-                            }
-                        ) {
-                            Icon(Icons.Default.Add, null)
-                            Text("添加时段")
+                            Text("工作时段管理")
                         }
                     }
-
-                    Text(
-                        "周六、周日全天工作时段自动计为休息日加班，无需手动勾选。法定节假日可单独设置。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Text(
-                        "结束时间早于开始时间时，按次日结束计算。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
 
                     if (segments.isEmpty()) {
-                        Text("尚未添加工作时段")
-                    }
-
-                    segments.forEachIndexed { index, segment ->
-                        WorkSegmentEditor(
-                            index = index,
-                            segment = segment,
-                            workDate = workDate,
-                            onChange = { changed ->
-                                segments = segments.toMutableList().also {
-                                    it[index] = changed
-                                }
-                            },
-                            onDelete = {
-                                segments = segments.filterIndexed { i, _ ->
-                                    i != index
-                                }
-                            }
+                        Text(
+                            "尚未选择工作时段，点击右上角「工作时段管理」选择或新建。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+
+                    segments.forEach { segment ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "${segment.startTime} - ${segment.endTime}",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp
+                                )
+
+                                Spacer(Modifier.weight(1f))
+
+                                Text(
+                                    if (segment.isOvertime) {
+                                        overtimeTypeName(segment.actualOvertimeType())
+                                    } else {
+                                        "正常工时"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (segment.isOvertime) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        "周六、周日全天自动计为休息日加班，工作日加班可在「工作时段管理」中设置。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
                     HorizontalDivider()
 
@@ -1124,30 +1132,24 @@ fun RecordScreen(
         }
     }
 
-    // 模板管理弹窗
+    // 工作时段管理弹窗
     if (showTemplateDialog && profile != null) {
-        WorkSegmentTemplateDialog(
+        WorkPeriodManagerDialog(
             templates = templates,
-            currentSegments = segments,
+            workDate = workDate,
             onDismiss = {
                 showTemplateDialog = false
             },
-            onSaveTemplate = { name ->
-                val newTemplate = WorkSegmentTemplate(
-                    id = UUID.randomUUID().toString(),
-                    name = name,
-                    segments = segments.map {
-                        it.copy(id = UUID.randomUUID().toString())
-                    }
-                )
+            onSaveTemplate = { updated ->
+                val exists = templates.any { it.id == updated.id }
+                templates = if (exists) {
+                    templates.map { if (it.id == updated.id) updated else it }
+                } else {
+                    templates + updated
+                }
 
-                templates = templates + newTemplate
-
-                saveTemplates(
-                    context,
-                    profile.id,
-                    templates
-                )
+                saveTemplates(context, profile.id, templates)
+                statusMessage = "工作时段已保存：${updated.name}"
             },
             onApplyTemplate = { template ->
                 segments = classifySegmentsForDate(
@@ -1158,193 +1160,283 @@ fun RecordScreen(
                 )
 
                 showTemplateDialog = false
-                statusMessage = "已应用模板：${template.name}"
-            },
-            onOverwriteTemplate = { template ->
-                templates = templates.map {
-                    if (it.id == template.id) {
-                        it.copy(
-                            segments = segments.map { segment ->
-                                segment.copy(
-                                    id = UUID.randomUUID().toString()
-                                )
-                            }
-                        )
-                    } else {
-                        it
-                    }
-                }
-
-                saveTemplates(
-                    context,
-                    profile.id,
-                    templates
-                )
-
-                statusMessage = "模板已更新：${template.name}"
+                statusMessage = "已选择工作时段：${template.name}"
             },
             onDeleteTemplate = { template ->
-                templates = templates.filter {
-                    it.id != template.id
-                }
-
-                saveTemplates(
-                    context,
-                    profile.id,
-                    templates
-                )
+                templates = templates.filter { it.id != template.id }
+                saveTemplates(context, profile.id, templates)
+                statusMessage = "已删除工作时段：${template.name}"
             }
         )
     }
 }
 
 /**
- * 工作时段模板管理弹窗
+ * 工作时段管理弹窗
+ *
+ * - 列表页：点击卡片直接选用该工作时段；可编辑、删除或新建
+ * - 编辑页：设置名称、起止时间和加班类型
  */
 @Composable
-private fun WorkSegmentTemplateDialog(
+private fun WorkPeriodManagerDialog(
     templates: List<WorkSegmentTemplate>,
-    currentSegments: List<WorkSegment>,
+    workDate: LocalDate,
     onDismiss: () -> Unit,
-    onSaveTemplate: (String) -> Unit,
+    onSaveTemplate: (WorkSegmentTemplate) -> Unit,
     onApplyTemplate: (WorkSegmentTemplate) -> Unit,
-    onOverwriteTemplate: (WorkSegmentTemplate) -> Unit,
     onDeleteTemplate: (WorkSegmentTemplate) -> Unit
 ) {
-    var templateName by remember {
-        mutableStateOf("")
+    var editingId by remember { mutableStateOf<String?>(null) }
+    var draftName by remember { mutableStateOf("") }
+    var draftSegments by remember { mutableStateOf(listOf<WorkSegment>()) }
+    var errorMessage by remember { mutableStateOf("") }
+
+    fun startCreate() {
+        editingId = NEW_TEMPLATE_ID
+        draftName = ""
+        draftSegments = listOf(
+            WorkSegment(
+                id = UUID.randomUUID().toString(),
+                startTime = "09:00",
+                endTime = "18:00"
+            )
+        )
+        errorMessage = ""
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text("工作时段模板管理")
-        },
-        text = {
+    fun startEdit(template: WorkSegmentTemplate) {
+        editingId = template.id
+        draftName = template.name
+        draftSegments = template.segments.map {
+            it.copy(id = UUID.randomUUID().toString())
+        }
+        errorMessage = ""
+    }
+
+    val editing = editingId != null
+
+    Dialog(
+        onDismissRequest = onDismiss
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 720.dp),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 480.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    "将当前工作时段保存为模板，下次记录时可以直接应用。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    "工作时段管理",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
                 )
 
-                OutlinedTextField(
-                    value = templateName,
-                    onValueChange = {
-                        templateName = it
-                    },
-                    label = {
-                        Text("新模板名称")
-                    },
-                    placeholder = {
-                        Text("例如：正常白班、夜班、两班倒")
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Button(
-                    onClick = {
-                        onSaveTemplate(templateName.trim())
-                        templateName = ""
-                    },
-                    enabled = templateName.isNotBlank() &&
-                            currentSegments.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Add, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("保存当前时段为模板")
-                }
-
-                HorizontalDivider()
-
-                Text(
-                    "已保存的模板（${templates.size}）",
-                    style = MaterialTheme.typography.titleSmall
-                )
-
-                if (templates.isEmpty()) {
+                if (!editing) {
                     Text(
-                        "暂无模板，请先保存当前工作时段。",
+                        "点击任意工作时段卡片即可选用；右侧可编辑或删除。",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
 
-                templates.forEach { template ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    if (templates.isEmpty()) {
+                        Text(
+                            "还没有保存的工作时段，点击下方按钮新建。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    ) {
-                        Column(
-                            Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                    }
+
+                    templates.forEach { template ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onApplyTemplate(template) },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
                         ) {
-                            Text(
-                                template.name,
-                                style = MaterialTheme.typography.titleSmall
-                            )
-
-                            Text(
-                                template.segments.joinToString("、") {
-                                    "${it.startTime}-${it.endTime}" +
-                                            if (it.isOvertime) "（加班）" else ""
-                                },
-                                style = MaterialTheme.typography.bodySmall
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                TextButton(
-                                    onClick = {
-                                        onOverwriteTemplate(template)
-                                    }
-                                ) {
-                                    Text("覆盖")
-                                }
+                                Text(
+                                    template.name,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp
+                                )
 
-                                TextButton(
-                                    onClick = {
-                                        onDeleteTemplate(template)
-                                    }
-                                ) {
-                                    Icon(
-                                        Icons.Default.Delete,
-                                        contentDescription = null
-                                    )
-                                    Text("删除")
-                                }
+                                Text(
+                                    template.segmentSummary(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
 
-                                Button(
-                                    onClick = {
-                                        onApplyTemplate(template)
-                                    }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("应用")
+                                    TextButton(onClick = { startEdit(template) }) {
+                                        Text("编辑")
+                                    }
+                                    TextButton(
+                                        onClick = { onDeleteTemplate(template) },
+                                        colors = ButtonDefaults.textButtonColors(
+                                            contentColor = MaterialTheme.colorScheme.error
+                                        )
+                                    ) {
+                                        Text("删除")
+                                    }
                                 }
                             }
                         }
                     }
+
+                    Button(
+                        onClick = { startCreate() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Add, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("新建工作时段")
+                    }
+
+                    Text(
+                        "规则：工作日可设置加班时段；周六、周日自动计为休息日加班；法定节假日可单独选择。结束时间早于开始时间时按次日计算。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        if (editingId == NEW_TEMPLATE_ID) "新建工作时段" else "编辑工作时段",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+
+                    OutlinedTextField(
+                        value = draftName,
+                        onValueChange = { draftName = it },
+                        label = { Text("时段名称") },
+                        placeholder = { Text("例如：白班、夜班、两班倒") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    draftSegments.forEachIndexed { index, segment ->
+                        WorkSegmentEditor(
+                            index = index,
+                            segment = segment,
+                            // 管理模板时使用工作日，允许预先设置加班类型；
+                            // 实际选用于周末时会按规则自动转为休息日加班。
+                            workDate = LocalDate.of(2026, 1, 5),
+                            onChange = { changed ->
+                                draftSegments = draftSegments.toMutableList().also {
+                                    it[index] = changed
+                                }
+                            },
+                            onDelete = {
+                                draftSegments = draftSegments.filterIndexed { i, _ ->
+                                    i != index
+                                }
+                            }
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            draftSegments = draftSegments + WorkSegment(
+                                id = UUID.randomUUID().toString(),
+                                startTime = "09:00",
+                                endTime = "18:00"
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Add, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("添加时段")
+                    }
+
+                    if (errorMessage.isNotBlank()) {
+                        Text(
+                            errorMessage,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                editingId = null
+                                errorMessage = ""
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("返回")
+                        }
+
+                        Button(
+                            onClick = {
+                                if (draftName.isBlank()) {
+                                    errorMessage = "请输入时段名称"
+                                    return@Button
+                                }
+                                if (draftSegments.isEmpty()) {
+                                    errorMessage = "请至少添加一个工作时段"
+                                    return@Button
+                                }
+                                onSaveTemplate(
+                                    WorkSegmentTemplate(
+                                        id = if (editingId == NEW_TEMPLATE_ID) {
+                                            UUID.randomUUID().toString()
+                                        } else {
+                                            editingId ?: UUID.randomUUID().toString()
+                                        },
+                                        name = draftName.trim(),
+                                        segments = draftSegments.map {
+                                            it.copy(id = UUID.randomUUID().toString())
+                                        }
+                                    )
+                                )
+                                editingId = null
+                                errorMessage = ""
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("保存")
+                        }
+                    }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("完成")
-            }
         }
-    )
+    }
+}
+
+private const val NEW_TEMPLATE_ID = "__new__"
+
+private fun WorkSegmentTemplate.segmentSummary(): String {
+    if (segments.isEmpty()) return "未设置时段"
+    return segments.joinToString("、") {
+        "${it.startTime}-${it.endTime}" +
+                if (it.isOvertime) "（${overtimeTypeName(it.actualOvertimeType())}）" else ""
+    }
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
