@@ -1,16 +1,16 @@
 ﻿package com.salarybook.data
 
 object AppInfo {
-    const val VERSION_CODE = 31
-    const val VERSION_NAME = "3.10"
+    const val VERSION_CODE = 32
+    const val VERSION_NAME = "3.11"
 
     const val DEVELOPER_EMAIL = "zengyu6239@gmail.com"
     const val ALIPAY_ACCOUNT = "19104916239"
 
     val CHANGELOG: List<String> = listOf(
-        "修复工资报表与工资条 Excel 导出金额出现长小数的问题，统一保留两位小数",
-        "修复个人档案自定义项目重名导致工资条分项与合计不一致的问题，并拦截内置项目重名",
-        "修复从备份恢复数据时未清除旧个人档案的问题，确保恢复后与备份完全一致"
+        "修复旧版本工时记录因快照类型不同被漏出月度底薪重算，导致满勤底薪多算一天的问题",
+        "周末、法定节假日等非计薪日的旧记录不再叠加基本工资，仅保留加班费、补贴等收入",
+        "工资报表、工资条与首页统一按当前底薪规则兼容历史记录"
     )
 }
 

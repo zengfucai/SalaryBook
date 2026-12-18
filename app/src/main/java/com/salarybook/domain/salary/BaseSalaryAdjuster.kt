@@ -37,45 +37,56 @@ object BaseSalaryAdjuster {
             if (month == null) return@forEach
             val monthRecords = indices.map { records[it] }
 
-            val baseIndices = indices.filter { salaryTypeOf(records[it]) == SALARY_TYPE_BASE_OVERTIME }
-            if (baseIndices.isEmpty()) return@forEach
+            // 同一薪资档案在当月存在有效的「底薪 + 加班费」规则时，
+            // 该档案当月的历史记录都按这套规则重算，避免旧版本快照类型不同而漏算。
+            val ruleByProfile = indices
+                .filter {
+                    salaryTypeOf(records[it]) == SALARY_TYPE_BASE_OVERTIME &&
+                            monthlySalaryOf(records[it]) > 0.0 &&
+                            allocationDaysOf(records[it]) > 0.0
+                }
+                .groupBy { records[it].profileId }
+                .mapValues { (_, profileIndices) -> records[profileIndices.first()] }
+            if (ruleByProfile.isEmpty()) return@forEach
 
-            val ruleIndex = baseIndices.firstOrNull {
-                monthlySalaryOf(records[it]) > 0.0 && allocationDaysOf(records[it]) > 0.0
-            } ?: return@forEach
-            val rule = records[ruleIndex]
-
-            val monthlySalary = monthlySalaryOf(rule)
-            val allocationDays = allocationDaysOf(rule)
-            val dailyRate = money(monthlySalary / allocationDays)
             val missingDates = missingDatesForMonth(
                 month, currentMonth, today, monthRecords, restDays, absentDays
             )
             val missingDays = missingDates.size
-            val targetBase = if (month > currentMonth) {
-                0.0
-            } else {
-                (monthlySalary - dailyRate * missingDays).coerceAtLeast(0.0)
-            }
 
-            val roundedTarget = money(targetBase)
-            val eligibleIndices = baseIndices.filter { isWeekday(records[it].workDate) }
-            val weights = eligibleIndices.map { records[it].normalPay.coerceAtLeast(0.0) }
-            val totalWeight = weights.sum()
-            val distributed = distribute(roundedTarget, weights, totalWeight)
+            ruleByProfile.forEach { (profileId, rule) ->
+                val monthlySalary = monthlySalaryOf(rule)
+                val allocationDays = allocationDaysOf(rule)
+                val dailyRate = money(monthlySalary / allocationDays)
+                val targetBase = if (month > currentMonth) {
+                    0.0
+                } else {
+                    (monthlySalary - dailyRate * missingDays).coerceAtLeast(0.0)
+                }
 
-            val adjustedBaseByIndex = HashMap<Int, Double>()
-            eligibleIndices.forEachIndexed { position, recordIndex ->
-                adjustedBaseByIndex[recordIndex] = distributed[position]
-            }
-            baseIndices.filterNot { isWeekday(records[it].workDate) }.forEach { recordIndex ->
-                adjustedBaseByIndex[recordIndex] = records[recordIndex].normalPay
-            }
+                val roundedTarget = money(targetBase)
+                val profileIndices = indices.filter { records[it].profileId == profileId }
+                val eligibleIndices = profileIndices.filter {
+                    isScheduledWorkdayText(records[it].workDate)
+                }
+                val weights = eligibleIndices.map { records[it].normalPay.coerceAtLeast(0.0) }
+                val totalWeight = weights.sum()
+                val distributed = distribute(roundedTarget, weights, totalWeight)
 
-            indices.forEach { recordIndex ->
-                val record = records[recordIndex]
-                val newNormalPay = adjustedBaseByIndex[recordIndex]
-                if (newNormalPay != null) {
+                val adjustedBaseByIndex = HashMap<Int, Double>()
+                eligibleIndices.forEachIndexed { position, recordIndex ->
+                    adjustedBaseByIndex[recordIndex] = distributed[position]
+                }
+                // 周末、法定节假日等非计薪工作日的旧记录不再叠加基本工资，只保留加班费、补贴等。
+                profileIndices.filterNot { recordIndex ->
+                    recordIndex in adjustedBaseByIndex
+                }.forEach { recordIndex ->
+                    adjustedBaseByIndex[recordIndex] = 0.0
+                }
+
+                profileIndices.forEach { recordIndex ->
+                    val record = records[recordIndex]
+                    val newNormalPay = adjustedBaseByIndex[recordIndex] ?: return@forEach
                     val delta = newNormalPay - record.normalPay
                     result[recordIndex] = record.copy(
                         normalPay = money(newNormalPay),
@@ -148,9 +159,9 @@ object BaseSalaryAdjuster {
     private fun parseDate(dateText: String): LocalDate? =
         runCatching { LocalDate.parse(dateText) }.getOrNull()
 
-    private fun isWeekday(dateText: String): Boolean {
-        val day = parseDate(dateText)?.dayOfWeek ?: return false
-        return day != DayOfWeek.SATURDAY && day != DayOfWeek.SUNDAY
+    private fun isScheduledWorkdayText(dateText: String): Boolean {
+        val date = parseDate(dateText) ?: return false
+        return isScheduledWorkday(date)
     }
 
     private fun isScheduledWorkday(date: LocalDate): Boolean {

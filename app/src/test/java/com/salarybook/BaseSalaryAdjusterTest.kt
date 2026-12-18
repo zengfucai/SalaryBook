@@ -319,6 +319,73 @@ class BaseSalaryAdjusterTest {
     }
 
     @Test
+    fun legacyWeekdayRecordWithOldSnapshot_stillIncludedInMonthlyBase() {
+        val weekdays = weekdaysOf(2026, 11)
+        val oldSnapshot = """{"salaryType":"MONTHLY","monthlySalary":2380.0,"monthlyAllocationDays":21.75}"""
+        val records = weekdays.mapIndexed { index, date ->
+            if (index == 0) record(index + 1L, date.toString(), snapshot = oldSnapshot)
+            else record(index + 1L, date.toString())
+        }
+
+        val adjusted = BaseSalaryAdjuster.adjustAll(records, LocalDate.of(2026, 12, 18))
+
+        assertEquals(2380.0, adjusted.sumOf { it.normalPay }, 0.001)
+        assertEquals(2380.0, adjusted.sumOf { it.totalPay }, 0.001)
+    }
+
+    @Test
+    fun legacyWeekendRecordWithNormalPay_doesNotAddExtraBase() {
+        val records = weekdaysOf(2026, 11).mapIndexed { index, date ->
+            record(index + 1L, date.toString())
+        } + record(
+            id = 99,
+            date = "2026-11-29",
+            normalPay = 109.43,
+            overtimePay = 218.86
+        )
+
+        val adjusted = BaseSalaryAdjuster.adjustAll(records, LocalDate.of(2026, 12, 18))
+        val sunday = adjusted.first { it.workDate == "2026-11-29" }
+
+        assertEquals(2380.0, adjusted.sumOf { it.normalPay }, 0.001)
+        assertEquals(0.0, sunday.normalPay, 0.001)
+        assertEquals(218.86, sunday.overtimePay, 0.001)
+        assertEquals(218.86, sunday.totalPay, 0.001)
+    }
+
+    @Test
+    fun legacyExtraRecord_reportAndSlipStillPayOnly2380Base() {
+        val weekdays = weekdaysOf(2026, 11)
+        val oldSnapshot = """{"salaryType":"MONTHLY","monthlySalary":2380.0,"monthlyAllocationDays":21.75}"""
+        val records = weekdays.mapIndexed { index, date ->
+            if (index == 0) record(index + 1L, date.toString(), snapshot = oldSnapshot)
+            else record(index + 1L, date.toString())
+        } + record(
+            id = 99,
+            date = "2026-11-29",
+            normalPay = 109.43,
+            overtimePay = 218.86
+        )
+
+        val data = ReportExporter.buildData(
+            profileName = "底薪 + 加班费",
+            startDate = LocalDate.of(2026, 11, 1),
+            endDate = LocalDate.of(2026, 11, 30),
+            records = records,
+            today = LocalDate.of(2026, 12, 18)
+        )
+        assertEquals(2380.0, data.totals.normalPay, 0.001)
+
+        val slips = SalarySlipExporter.buildMonthlySlips(
+            profileName = "底薪 + 加班费",
+            personalProfile = null,
+            months = listOf(java.time.YearMonth.of(2026, 11)),
+            records = records
+        )
+        assertEquals(2380.0, slips.single().basicPay, 0.001)
+    }
+
+    @Test
     fun salarySlip_usesAdjustedBaseSalary() {
         val records = weekdaysOf(2026, 11).mapIndexed { index, date ->
             record(index + 1L, date.toString())
