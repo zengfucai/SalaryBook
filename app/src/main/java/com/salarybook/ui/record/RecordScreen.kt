@@ -301,16 +301,22 @@ fun RecordScreen(
     LaunchedEffect(profile?.id, workDate) {
         val currentProfile = profile ?: return@LaunchedEffect
 
-        val record = repository.getRecordByDate(
-            currentProfile.id,
-            workDate.toString()
-        )
+        val record = repository.getRecordByDate(workDate.toString())
 
         existingRecord = record
 
+        // 工时记录全局共享；编辑旧记录时自动切回它原本所属的薪资模式
+        if (record != null) {
+            val originalProfile = repository.getProfileById(record.profileId)
+            if (originalProfile != null && originalProfile.id != currentProfile.id) {
+                selectedProfile = originalProfile
+                return@LaunchedEffect
+            }
+        }
+
         if (record == null) {
             val previousRecord = repository
-                .getRecordsByProfile(currentProfile.id)
+                .getAllRecords()
                 .first()
                 .filter {
                     it.workDate < workDate.toString()
@@ -1093,7 +1099,7 @@ fun RecordScreen(
 
                             val record = WorkRecordEntity(
                                 id = old?.id ?: 0L,
-                                profileId = currentProfile.id,
+                                profileId = old?.profileId ?: currentProfile.id,
                                 workDate = workDate.toString(),
                                 startTimeMillis = startMillis,
                                 endTimeMillis = endMillis,

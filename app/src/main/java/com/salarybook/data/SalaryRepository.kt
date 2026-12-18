@@ -109,6 +109,12 @@ class SalaryRepository(
         return recordDao.getRecordByDate(profileId, date)
     }
 
+    suspend fun getRecordByDate(
+        date: String
+    ): WorkRecordEntity? {
+        return recordDao.getRecordByDateGlobal(date)
+    }
+
     suspend fun saveRecord(record: WorkRecordEntity): Long {
         return recordDao.insert(record)
     }

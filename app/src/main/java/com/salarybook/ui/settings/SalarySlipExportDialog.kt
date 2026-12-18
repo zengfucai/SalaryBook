@@ -95,10 +95,8 @@ fun SalarySlipExportDialog(
     val personalProfile by repository.getPersonalProfile()
         .collectAsState(initial = null)
 
-    val recordsFlow = remember(activeProfile?.id) {
-        activeProfile?.let { repository.getRecordsByProfile(it.id) } ?: flowOf(emptyList())
-    }
-    val records by recordsFlow.collectAsState(initial = emptyList())
+    val records by repository.getAllRecords()
+        .collectAsState(initial = emptyList())
 
     var year by remember { mutableStateOf(YearMonth.now().year) }
     var selectedMonths by remember { mutableStateOf(setOf<Int>()) }

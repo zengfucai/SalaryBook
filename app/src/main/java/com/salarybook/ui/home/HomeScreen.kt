@@ -44,13 +44,8 @@ fun HomeScreen() {
     val personalProfile by repository.getPersonalProfile()
         .collectAsState(initial = null)
 
-    val records by remember(activeProfile?.id) {
-        if (activeProfile == null) {
-            kotlinx.coroutines.flow.flowOf(emptyList())
-        } else {
-            repository.getRecordsByProfile(activeProfile!!.id)
-        }
-    }.collectAsState(initial = emptyList())
+    val records by repository.getAllRecords()
+        .collectAsState(initial = emptyList())
 
     val currentMonth = YearMonth.now()
     val monthPrefix = currentMonth.toString()

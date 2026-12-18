@@ -46,9 +46,7 @@ fun CalendarScreen(
     val activeProfile by repository.getActiveProfile()
         .collectAsState(initial = null)
 
-    val records by (activeProfile?.let {
-        repository.getRecordsByProfile(it.id)
-    } ?: flowOf(emptyList()))
+    val records by repository.getAllRecords()
         .collectAsState(initial = emptyList())
 
     val personalProfile by repository.getPersonalProfile()

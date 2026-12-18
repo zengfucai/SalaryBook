@@ -68,9 +68,7 @@ fun DayDetailScreen(
     val activeProfile by repository.getActiveProfile()
         .collectAsState(initial = null)
 
-    val records by (activeProfile?.let {
-        repository.getRecordsByProfile(it.id)
-    } ?: flowOf(emptyList()))
+    val records by repository.getAllRecords()
         .collectAsState(initial = emptyList())
 
     val record = records.firstOrNull { it.workDate == date.toString() }
@@ -117,7 +115,7 @@ fun DayDetailScreen(
             Box(modifier = Modifier.weight(1f)) {
                 RecordScreen(
                     requestedDate = date,
-                    requestedProfileId = activeProfile?.id,
+                    requestedProfileId = record?.profileId ?: activeProfile?.id,
                     requestKey = editorKey,
                     onRequestHandled = {},
                     onRecordSaved = { editing = false }

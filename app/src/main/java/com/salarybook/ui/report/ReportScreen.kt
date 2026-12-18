@@ -75,13 +75,8 @@ fun ReportScreen() {
     val personalProfile by repository.getPersonalProfile()
         .collectAsState(initial = null)
 
-    val recordsFlow = remember(activeProfile?.id) {
-        activeProfile?.let {
-            repository.getRecordsByProfile(it.id)
-        } ?: flowOf(emptyList())
-    }
-
-    val records by recordsFlow.collectAsState(initial = emptyList())
+    val records by repository.getAllRecords()
+        .collectAsState(initial = emptyList())
 
     var period by remember { mutableStateOf("月度") }
     var anchorDate by remember { mutableStateOf(LocalDate.now()) }

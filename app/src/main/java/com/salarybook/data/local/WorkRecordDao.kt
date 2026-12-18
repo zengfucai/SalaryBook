@@ -47,6 +47,19 @@ interface WorkRecordDao {
         profileId: Long
     ): Flow<List<WorkRecordEntity>>
 
+    // 查询任意档案指定日期的记录（工时记录全局共享）
+    @Query(
+        """
+        SELECT * FROM work_records
+        WHERE workDate = :date
+        ORDER BY id DESC
+        LIMIT 1
+        """
+    )
+    suspend fun getRecordByDateGlobal(
+        date: String
+    ): WorkRecordEntity?
+
     // 查询指定档案指定日期的记录
     @Query(
         """
