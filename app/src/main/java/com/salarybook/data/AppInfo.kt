@@ -1,15 +1,16 @@
 ﻿package com.salarybook.data
 
 object AppInfo {
-    const val VERSION_CODE = 29
-    const val VERSION_NAME = "3.8"
+    const val VERSION_CODE = 30
+    const val VERSION_NAME = "3.9"
 
     const val DEVELOPER_EMAIL = "zengyu6239@gmail.com"
     const val ALIPAY_ACCOUNT = "19104916239"
 
     val CHANGELOG: List<String> = listOf(
-        "新增缺勤日标记：日历自动标出未出勤工作日，并在单日详情支持手动标记/取消缺勤",
-        "缺勤标记联动底薪扣减、工资报表、工资条和备份恢复，日历显示红色“缺勤”标识"
+        "重新设计单日详情页：新增日期状态栏与渐变记录卡片，层次更清晰",
+        "「记录这一天」改为更醒目的「记录当天工时」入口，明确提示可记录工作时段、加班和收入",
+        "休息日与缺勤标记合并为考勤标记卡片，状态高亮与按钮样式更直观"
     )
 }
 
