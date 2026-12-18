@@ -83,9 +83,10 @@ object ReportExporter {
         endDate: LocalDate,
         records: List<WorkRecordEntity>,
         personalProfile: PersonalProfileEntity? = null,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        restDays: Set<LocalDate> = emptySet()
     ): ReportExportData {
-        val adjustedRecords = BaseSalaryAdjuster.adjustAll(records, today)
+        val adjustedRecords = BaseSalaryAdjuster.adjustAll(records, today, restDays)
         val rows = buildRows(adjustedRecords)
         val baseTotals = buildTotals(rows)
         val months = if (personalProfile == null) 0 else recordMonthCount(adjustedRecords, startDate, endDate)

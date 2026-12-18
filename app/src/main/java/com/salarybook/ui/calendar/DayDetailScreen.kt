@@ -22,6 +22,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -35,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -72,9 +74,19 @@ fun DayDetailScreen(
     val records by repository.getAllRecords()
         .collectAsState(initial = emptyList())
 
+    val restDays by repository.getAllRestDays()
+        .collectAsState(initial = emptyList())
+    val restDateSet = remember(restDays) {
+        restDays.mapNotNull {
+            runCatching { LocalDate.parse(it.workDate) }.getOrNull()
+        }.toSet()
+    }
+    val isRestDay = date in restDateSet
+
     val rawRecord = records.firstOrNull { it.workDate == date.toString() }
-    val record = remember(records) {
-        BaseSalaryAdjuster.adjustAll(records).firstOrNull { it.workDate == date.toString() }
+    val record = remember(records, restDateSet) {
+        BaseSalaryAdjuster.adjustAll(records, restDays = restDateSet)
+            .firstOrNull { it.workDate == date.toString() }
     } ?: rawRecord
 
     var editing by remember(date) { mutableStateOf(false) }
@@ -160,6 +172,48 @@ fun DayDetailScreen(
                 .padding(PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isRestDay) Color(0xFFFFE9D0) else MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        if (isRestDay) "这一天已标记为休息日" else "手动休息日",
+                        fontWeight = FontWeight.Bold,
+                        color = if (isRestDay) Color(0xFFB45309) else MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        if (isRestDay) {
+                            "日历会显示橙色“休”标识，底薪满勤计算不会把这一天算作缺勤。"
+                        } else {
+                            "如果这天因个人原因休息，可手动标记为休息日，不影响底薪满勤。"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    repository.setRestDay(date.toString(), !isRestDay)
+                                } catch (_: Exception) {
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (isRestDay) "取消休息日标记" else "标记为休息日")
+                    }
+                }
+            }
+
             if (record == null) {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(

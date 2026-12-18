@@ -2,6 +2,7 @@
 package com.salarybook.data
 
 import com.salarybook.data.local.PersonalProfileEntity
+import com.salarybook.data.local.RestDayEntity
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.local.WorkProfileEntity
 import com.salarybook.data.local.WorkRecordEntity
@@ -14,6 +15,7 @@ class SalaryRepository(
     private val profileDao = database.workProfileDao()
     private val recordDao = database.workRecordDao()
     private val personalProfileDao = database.personalProfileDao()
+    private val restDayDao = database.restDayDao()
 
     // ---------------- 工作档案 ----------------
 
@@ -188,5 +190,19 @@ class SalaryRepository(
 
     suspend fun savePersonalProfile(profile: PersonalProfileEntity) {
         personalProfileDao.save(profile)
+    }
+
+    // ---------------- 手动休息日 ----------------
+
+    fun getAllRestDays(): Flow<List<RestDayEntity>> {
+        return restDayDao.getAllRestDays()
+    }
+
+    suspend fun setRestDay(date: String, marked: Boolean) {
+        if (marked) {
+            restDayDao.insert(RestDayEntity(workDate = date))
+        } else {
+            restDayDao.deleteByDate(date)
+        }
     }
 }

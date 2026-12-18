@@ -23,7 +23,8 @@ object BaseSalaryAdjuster {
 
     fun adjustAll(
         records: List<WorkRecordEntity>,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        restDays: Set<LocalDate> = emptySet()
     ): List<WorkRecordEntity> {
         if (records.isEmpty()) return records
 
@@ -46,7 +47,7 @@ object BaseSalaryAdjuster {
             val monthlySalary = monthlySalaryOf(rule)
             val allocationDays = allocationDaysOf(rule)
             val dailyRate = money(monthlySalary / allocationDays)
-            val expectedDates = expectedWorkdays(month, currentMonth, today, monthRecords)
+            val expectedDates = expectedWorkdays(month, currentMonth, today, monthRecords, restDays)
             val attendedDates = attendedWeekdays(monthRecords)
             val missingDays = expectedDates.count { it !in attendedDates }
             val targetBase = if (month > currentMonth) {
@@ -106,13 +107,15 @@ object BaseSalaryAdjuster {
         month: YearMonth,
         currentMonth: YearMonth,
         today: LocalDate,
-        records: List<WorkRecordEntity>
+        records: List<WorkRecordEntity>,
+        restDays: Set<LocalDate>
     ): Set<LocalDate> {
         if (month > currentMonth) return emptySet()
         val result = mutableSetOf<LocalDate>()
         for (day in 1..month.lengthOfMonth()) {
             val date = month.atDay(day)
             if (!isScheduledWorkday(date)) continue
+            if (date in restDays) continue
             when {
                 month < currentMonth -> result.add(date)
                 date.isBefore(today) -> result.add(date)

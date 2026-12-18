@@ -98,6 +98,14 @@ fun SalarySlipExportDialog(
     val records by repository.getAllRecords()
         .collectAsState(initial = emptyList())
 
+    val restDays by repository.getAllRestDays()
+        .collectAsState(initial = emptyList())
+    val restDateSet = remember(restDays) {
+        restDays.mapNotNull {
+            runCatching { java.time.LocalDate.parse(it.workDate) }.getOrNull()
+        }.toSet()
+    }
+
     var year by remember { mutableStateOf(YearMonth.now().year) }
     var selectedMonths by remember { mutableStateOf(setOf<Int>()) }
     var format by remember { mutableStateOf(SlipFormat.PDF) }
@@ -111,7 +119,8 @@ fun SalarySlipExportDialog(
             profileName = activeProfile?.let { salaryTypeName(it.salaryType) } ?: "未命名档案",
             personalProfile = personalProfile,
             months = months,
-            records = records
+            records = records,
+            restDays = restDateSet
         )
     }
 

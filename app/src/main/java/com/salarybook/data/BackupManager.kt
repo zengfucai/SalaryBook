@@ -3,6 +3,7 @@ package com.salarybook.data
 import android.content.Context
 import androidx.room.withTransaction
 import com.salarybook.data.local.PersonalProfileEntity
+import com.salarybook.data.local.RestDayEntity
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.local.WorkProfileEntity
 import com.salarybook.data.local.WorkRecordEntity
@@ -28,11 +29,13 @@ class BackupManager(
     private val profileDao = database.workProfileDao()
     private val recordDao = database.workRecordDao()
     private val personalProfileDao = database.personalProfileDao()
+    private val restDayDao = database.restDayDao()
 
     suspend fun exportToJson(): String = withContext(Dispatchers.IO) {
         val profiles = profileDao.getAllProfiles().first()
         val records = recordDao.getAllRecords().first()
         val personalProfile = personalProfileDao.getPersonalProfileOnce()
+        val restDays = restDayDao.getAllRestDays().first()
 
         val templates = JSONObject()
         context.getSharedPreferences(TEMPLATE_PREFS, Context.MODE_PRIVATE)
@@ -60,6 +63,17 @@ class BackupManager(
                 }
             )
             put("templates", templates)
+            put(
+                "restDays",
+                JSONArray().also { array ->
+                    restDays.forEach { day ->
+                        array.put(JSONObject().apply {
+                            put("workDate", day.workDate)
+                            put("markedAt", day.markedAt)
+                        })
+                    }
+                }
+            )
             if (personalProfile != null) {
                 put("personalProfile", personalProfileToJson(personalProfile))
             }
@@ -108,10 +122,26 @@ class BackupManager(
         val personalProfile = root.optJSONObject("personalProfile")?.let {
             personalProfileFromJson(it)
         }
+        val restDays = buildList {
+            val array = root.optJSONArray("restDays") ?: JSONArray()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val date = item.optString("workDate", "")
+                if (date.isNotBlank()) {
+                    add(
+                        RestDayEntity(
+                            workDate = date,
+                            markedAt = item.optLong("markedAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+        }.distinctBy { it.workDate }
 
         database.withTransaction {
             recordDao.clearRecords()
             profileDao.clearProfiles()
+            restDayDao.clearRestDays()
 
             if (profiles.isNotEmpty()) {
                 profileDao.insertProfiles(profiles)
@@ -119,6 +149,10 @@ class BackupManager(
 
             if (records.isNotEmpty()) {
                 recordDao.insertRecords(records)
+            }
+
+            if (restDays.isNotEmpty()) {
+                restDayDao.insertRestDays(restDays)
             }
 
             if (personalProfile != null) {

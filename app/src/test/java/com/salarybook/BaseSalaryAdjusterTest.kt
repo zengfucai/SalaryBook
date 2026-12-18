@@ -164,6 +164,51 @@ class BaseSalaryAdjusterTest {
     }
 
     @Test
+    fun manualRestDay_excludedFromExpectedAttendance_keepsFullBaseSalary() {
+        val weekdays = weekdaysOf(2026, 11)
+        val absentDay = weekdays.first()
+        val records = weekdays.drop(1).mapIndexed { index, date ->
+            record(index + 1L, date.toString())
+        }
+
+        val adjusted = BaseSalaryAdjuster.adjustAll(
+            records = records,
+            today = LocalDate.of(2026, 12, 18),
+            restDays = setOf(absentDay)
+        )
+
+        assertEquals(2380.0, adjusted.sumOf { it.normalPay }, 0.001)
+    }
+
+    @Test
+    fun reportAndSlip_receiveRestDays() {
+        val weekdays = weekdaysOf(2026, 11)
+        val absentDay = weekdays.first()
+        val records = weekdays.drop(1).mapIndexed { index, date ->
+            record(index + 1L, date.toString())
+        }
+
+        val data = ReportExporter.buildData(
+            profileName = "底薪 + 加班费",
+            startDate = LocalDate.of(2026, 11, 1),
+            endDate = LocalDate.of(2026, 11, 30),
+            records = records,
+            today = LocalDate.of(2026, 12, 18),
+            restDays = setOf(absentDay)
+        )
+        assertEquals(2380.0, data.totals.normalPay, 0.001)
+
+        val slips = SalarySlipExporter.buildMonthlySlips(
+            profileName = "底薪 + 加班费",
+            personalProfile = null,
+            months = listOf(java.time.YearMonth.of(2026, 11)),
+            records = records,
+            restDays = setOf(absentDay)
+        )
+        assertEquals(2380.0, slips.single().basicPay, 0.001)
+    }
+
+    @Test
     fun salarySlip_usesAdjustedBaseSalary() {
         val records = weekdaysOf(2026, 11).mapIndexed { index, date ->
             record(index + 1L, date.toString())

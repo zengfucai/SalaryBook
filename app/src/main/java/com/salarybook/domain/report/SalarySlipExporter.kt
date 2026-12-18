@@ -10,6 +10,7 @@ import com.salarybook.data.local.WorkRecordEntity
 import com.salarybook.domain.salary.BaseSalaryAdjuster
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
 import java.util.zip.ZipEntry
@@ -66,9 +67,10 @@ object SalarySlipExporter {
         profileName: String,
         personalProfile: PersonalProfileEntity?,
         months: List<YearMonth>,
-        records: List<WorkRecordEntity>
+        records: List<WorkRecordEntity>,
+        restDays: Set<LocalDate> = emptySet()
     ): List<SalarySlipData> {
-        val adjustedRecords = BaseSalaryAdjuster.adjustAll(records)
+        val adjustedRecords = BaseSalaryAdjuster.adjustAll(records, restDays = restDays)
         return months.sorted().map { month ->
             val monthKey = month.toString() // yyyy-MM
             val monthRecords = adjustedRecords.filter { it.workDate.startsWith(monthKey) }

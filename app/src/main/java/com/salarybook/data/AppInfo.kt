@@ -1,16 +1,16 @@
 ﻿package com.salarybook.data
 
 object AppInfo {
-    const val VERSION_CODE = 23
-    const val VERSION_NAME = "3.2"
+    const val VERSION_CODE = 24
+    const val VERSION_NAME = "3.3"
 
     const val DEVELOPER_EMAIL = "zengyu6239@gmail.com"
     const val ALIPAY_ACCOUNT = "19104916239"
 
     val CHANGELOG: List<String> = listOf(
-        "底薪满勤判断升级为实时口径：当月截至今天已应出勤的工作日全部出勤即按全额底薪计算，今天尚未打卡不提前算缺勤",
-        "新增中国法定节假日日历（2025-2027 年），节假日落在周一至周五时不计入应出勤日、不扣缺勤",
-        "首页、工资日历、单日详情、工资报表、报表与工资条导出统一使用实时满勤与节假日口径"
+        "工资日历支持手动标记/取消休息日，标记后在日历中显示醒目的橙色“休”标识与底色",
+        "被手动标记为休息日的日期不计入底薪满勤缺勤扣减，并联动首页、单日详情、工资报表和工资条",
+        "手动休息日数据接入备份与恢复；数据库升级至 v8，旧数据自动迁移"
     )
 }
 

@@ -12,9 +12,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         WorkProfileEntity::class,
         WorkRecordEntity::class,
-        PersonalProfileEntity::class
+        PersonalProfileEntity::class,
+        RestDayEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class SalaryDatabase : RoomDatabase() {
@@ -24,6 +25,8 @@ abstract class SalaryDatabase : RoomDatabase() {
     abstract fun workRecordDao(): WorkRecordDao
 
     abstract fun personalProfileDao(): PersonalProfileDao
+
+    abstract fun restDayDao(): RestDayDao
 
     companion object {
 
@@ -319,6 +322,25 @@ abstract class SalaryDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 数据库 7 -> 8
+         *
+         * 新增手动休息日表：标记后底薪满勤判断不计该日期，并在工资日历中显示“休”标识。
+         */
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS rest_days (
+                        workDate TEXT NOT NULL,
+                        markedAt INTEGER NOT NULL,
+                        PRIMARY KEY(workDate)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): SalaryDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -332,7 +354,8 @@ abstract class SalaryDatabase : RoomDatabase() {
                         MIGRATION_3_4,
                         MIGRATION_4_5,
                         MIGRATION_5_6,
-                        MIGRATION_6_7
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
                     )
                     .build()
                     .also {

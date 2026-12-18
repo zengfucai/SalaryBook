@@ -53,6 +53,14 @@ fun CalendarScreen(
     val personalProfile by repository.getPersonalProfile()
         .collectAsState(initial = null)
 
+    val restDays by repository.getAllRestDays()
+        .collectAsState(initial = emptyList())
+    val restDateSet = remember(restDays) {
+        restDays.mapNotNull {
+            runCatching { LocalDate.parse(it.workDate) }.getOrNull()
+        }.toSet()
+    }
+
     var displayedMonth by remember {
         mutableStateOf(YearMonth.now())
     }
@@ -64,7 +72,7 @@ fun CalendarScreen(
     }
 
     val monthReport = remember(
-        activeProfile?.salaryType, displayedMonth, monthRecords, personalProfile
+        activeProfile?.salaryType, displayedMonth, monthRecords, personalProfile, restDateSet
     ) {
         ReportExporter.buildData(
             profileName = activeProfile?.let {
@@ -73,12 +81,13 @@ fun CalendarScreen(
             startDate = displayedMonth.atDay(1),
             endDate = displayedMonth.atEndOfMonth(),
             records = monthRecords,
-            personalProfile = personalProfile
+            personalProfile = personalProfile,
+            restDays = restDateSet
         )
     }
     val totalPay = monthReport.totals.netPay
-    val displayMonthRecords = remember(monthRecords) {
-        BaseSalaryAdjuster.adjustAll(monthRecords)
+    val displayMonthRecords = remember(monthRecords, restDateSet) {
+        BaseSalaryAdjuster.adjustAll(monthRecords, restDays = restDateSet)
     }
     val workDays = monthRecords.map { it.workDate }.distinct().size
 
@@ -355,6 +364,7 @@ fun CalendarScreen(
                                         date = date,
                                         record = record,
                                         isToday = date == today,
+                                        isRestDay = date in restDateSet,
                                         onClick = {
                                             onOpenDay(date)
                                         },
@@ -410,6 +420,24 @@ fun CalendarScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(
+                                        RestDayAccent,
+                                        RoundedCornerShape(50)
+                                    )
+                            )
+                            Text(
+                                "休息日",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -459,22 +487,27 @@ private fun MonthStatCard(
     }
 }
 
+private val RestDayAccent = Color(0xFFE67E22)
+
 @Composable
 private fun CalendarDayCell(
     date: LocalDate,
     record: WorkRecordEntity?,
     isToday: Boolean,
+    isRestDay: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isWeekend = date.dayOfWeek.value == 6 || date.dayOfWeek.value == 7
     val background = when {
+        isRestDay -> RestDayAccent.copy(alpha = 0.18f)
         record != null -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
         isToday -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.10f)
         isWeekend -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
         else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
     }
     val borderColor = when {
+        isRestDay -> RestDayAccent
         isToday -> MaterialTheme.colorScheme.secondary
         record != null -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
         else -> Color.Transparent
@@ -503,22 +536,45 @@ private fun CalendarDayCell(
                 Text(
                     date.dayOfMonth.toString(),
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (isToday || record != null) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = if (isToday || record != null || isRestDay) FontWeight.Bold else FontWeight.Normal,
                     color = when {
                         isToday -> MaterialTheme.colorScheme.secondary
+                        isRestDay -> Color(0xFFB45309)
                         isWeekend -> MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
                         else -> MaterialTheme.colorScheme.onSurface
                     }
                 )
-                if (isToday) {
+                if (isRestDay && record != null) {
                     Spacer(Modifier.width(3.dp))
                     Box(
                         modifier = Modifier
-                            .size(4.dp)
-                            .background(
-                                MaterialTheme.colorScheme.secondary,
-                                RoundedCornerShape(50)
-                            )
+                            .size(14.dp)
+                            .background(RestDayAccent, RoundedCornerShape(50)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "休",
+                            color = Color.White,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            if (isRestDay && record == null) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = RestDayAccent,
+                    modifier = Modifier.height(16.dp)
+                ) {
+                    Text(
+                        "休息日",
+                        modifier = Modifier.padding(horizontal = 5.dp),
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                 }
             }
@@ -543,7 +599,9 @@ private fun CalendarDayCell(
                     maxLines = 1
                 )
             } else {
-                Spacer(Modifier.height(18.dp))
+                if (!isRestDay) {
+                    Spacer(Modifier.height(18.dp))
+                }
             }
         }
     }
