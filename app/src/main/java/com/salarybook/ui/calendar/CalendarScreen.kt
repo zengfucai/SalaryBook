@@ -524,9 +524,8 @@ private fun CalendarDayCell(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 2.dp, vertical = 5.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 2.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -562,45 +561,51 @@ private fun CalendarDayCell(
                 }
             }
 
-            if (isRestDay && record == null) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = RestDayAccent,
-                    modifier = Modifier.height(16.dp)
-                ) {
-                    Text(
-                        "休息日",
-                        modifier = Modifier.padding(horizontal = 5.dp),
-                        color = Color.White,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
-            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = if (record != null) Alignment.BottomCenter else Alignment.Center
+            ) {
+                if (record != null) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Text(
+                            moneyShort(record.totalPay),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (record.totalPay < 0) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
 
-            if (record != null) {
-                Text(
-                    moneyShort(record.totalPay),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (record.totalPay < 0) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-
-                Text(
-                    formatHours(recordTotalMinutes(record)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-            } else {
-                if (!isRestDay) {
-                    Spacer(Modifier.height(18.dp))
+                        Text(
+                            formatHours(recordTotalMinutes(record)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                } else if (isRestDay) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = RestDayAccent
+                    ) {
+                        Text(
+                            "休息日",
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            color = Color.White,
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
