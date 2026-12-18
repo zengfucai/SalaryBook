@@ -20,16 +20,22 @@ import androidx.compose.ui.unit.dp
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.WorkRecordEntity
+import com.salarybook.domain.report.ReportExporter
 import com.salarybook.domain.salary.WorkSegment
 import com.salarybook.domain.salary.WorkSegmentJson
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun CalendarScreen() {
+fun CalendarScreen(
+    onEditRecord: (Long, LocalDate) -> Unit = { _, _ -> },
+    onAddRecord: (Long, LocalDate) -> Unit = { _, _ -> }
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
 
     val repository = remember {
         SalaryRepository(SalaryDatabase.getInstance(context))
@@ -42,6 +48,10 @@ fun CalendarScreen() {
         repository.getRecordsByProfile(it.id)
     } ?: flowOf(emptyList()))
         .collectAsState(initial = emptyList())
+
+    var deletingRecord by remember {
+        mutableStateOf<WorkRecordEntity?>(null)
+    }
 
     var displayedMonth by remember {
         mutableStateOf(YearMonth.now())
@@ -290,22 +300,92 @@ fun CalendarScreen() {
                 Card(
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(24.dp),
-                        contentAlignment = Alignment.Center
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
                             "这一天还没有工作记录",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+
+                        if (activeProfile != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    onAddRecord(activeProfile!!.id, selectedDate)
+                                }
+                            ) {
+                                Text("记录这一天")
+                            }
+                        }
                     }
                 }
             } else {
                 RecordDetailCard(selectedRecord)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            onEditRecord(selectedRecord.profileId, selectedDate)
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("编辑记录")
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            deletingRecord = selectedRecord
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Text("删除记录")
+                    }
+                }
             }
         }
+    }
+
+    deletingRecord?.let { record ->
+        AlertDialog(
+            onDismissRequest = { deletingRecord = null },
+            title = { Text("删除工时记录") },
+            text = {
+                Text("确定删除 ${record.workDate} 的工时记录吗？删除后无法恢复。")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deletingRecord = null
+                        scope.launch {
+                            try {
+                                repository.deleteRecord(record)
+                            } catch (_: Exception) {
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("确认删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingRecord = null }) {
+                    Text("取消")
+                }
+            }
+        )
     }
 }
 
@@ -366,6 +446,10 @@ private fun RecordDetailCard(record: WorkRecordEntity) {
         WorkSegmentJson.decode(record.workSegmentsJson)
     }
 
+    val reportRow = remember(record) {
+        ReportExporter.buildRows(listOf(record)).firstOrNull()
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -417,14 +501,17 @@ private fun RecordDetailCard(record: WorkRecordEntity) {
                 fontWeight = FontWeight.Bold
             )
 
-            DetailRow("正常工资", money(record.normalPay))
-            DetailRow("加班工资", money(record.overtimePay))
-            DetailRow("计件工资", money(record.piecePay))
-            DetailRow("提成", money(record.commissionPay))
-            DetailRow("奖金", money(record.bonus))
-            DetailRow("补贴", money(record.allowance))
-            DetailRow("夜班补贴", money(record.nightAllowance))
-            DetailRow("扣款", money(record.deduction))
+            DetailRow("正常工资", money(reportRow?.normalPay ?: record.normalPay))
+            DetailRow("加班工资", money(reportRow?.overtimePay ?: record.overtimePay))
+            DetailRow(
+                "计件及提成",
+                money(reportRow?.pieceAndCommission ?: (record.piecePay + record.commissionPay))
+            )
+            DetailRow(
+                "奖金及补贴",
+                money(reportRow?.bonusAndAllowance ?: (record.bonus + record.allowance + record.nightAllowance))
+            )
+            DetailRow("扣款", money(reportRow?.deduction ?: record.deduction))
 
             HorizontalDivider()
 
@@ -555,7 +642,7 @@ private fun formatHours(minutes: Int): String {
 }
 
 private fun money(value: Double): String {
-    return "¥%.2f".format(value)
+    return if (value < 0) "-¥%.2f".format(-value) else "¥%.2f".format(value)
 }
 
 private fun moneyShort(value: Double): String {

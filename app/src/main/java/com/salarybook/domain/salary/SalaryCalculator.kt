@@ -284,7 +284,8 @@ object SalaryCalculator {
                     input.customDeduction.coerceAtLeast(0.0)
 
         val grossPay = basePay + overtimePay + extraPay
-        val netPay = (grossPay - deduction).coerceAtLeast(0.0)
+        // 扣款大于收入时允许结果为负数，不能强行归零
+        val netPay = grossPay - deduction
 
         return SalaryCalculationResult(
             normalPay = money(basePay),

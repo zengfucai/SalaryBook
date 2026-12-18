@@ -1,35 +1,62 @@
-
 package com.salarybook.ui.report
 
-import androidx.compose.material3.ExperimentalMaterial3Api
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.SalaryDatabase
+import com.salarybook.domain.report.ReportExporter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
 
-private val ReportBackground = Color(0xFFF5F7FB)
-private val ReportText = Color(0xFF26364A)
-private val ReportSecondary = Color(0xFF8792A5)
-private val ReportGreen = Color(0xFF159B70)
+private enum class ExportFormat(
+    val label: String,
+    val extension: String,
+    val mimeType: String
+) {
+    XLSX("Excel 表格 (.xlsx)", "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    DOCX("Word 文档 (.docx)", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    PDF("PDF 文档 (.pdf)", "pdf", "application/pdf"),
+    CSV("CSV 表格 (.csv)", "csv", "text/csv")
+}
+
+private data class ExportedFile(
+    val file: File,
+    val format: ExportFormat
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportScreen() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     val repository = remember {
         SalaryRepository(SalaryDatabase.getInstance(context))
@@ -50,27 +77,31 @@ fun ReportScreen() {
     val records by recordsFlow.collectAsState(initial = emptyList())
 
     var period by remember { mutableStateOf("月度") }
-
-    val today = LocalDate.now()
+    var anchorDate by remember { mutableStateOf(LocalDate.now()) }
+    var showPeriodPicker by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var exportMessage by remember { mutableStateOf("") }
+    var exportedFile by remember { mutableStateOf<ExportedFile?>(null) }
 
     val startDate: LocalDate
     val endDate: LocalDate
 
     when (period) {
         "季度" -> {
-            val startMonth = ((today.monthValue - 1) / 3) * 3 + 1
-            startDate = LocalDate.of(today.year, startMonth, 1)
+            val startMonth = ((anchorDate.monthValue - 1) / 3) * 3 + 1
+            startDate = LocalDate.of(anchorDate.year, startMonth, 1)
             endDate = startDate.plusMonths(3).minusDays(1)
         }
 
         "年度" -> {
-            startDate = LocalDate.of(today.year, 1, 1)
-            endDate = LocalDate.of(today.year, 12, 31)
+            startDate = LocalDate.of(anchorDate.year, 1, 1)
+            endDate = LocalDate.of(anchorDate.year, 12, 31)
         }
 
         else -> {
-            startDate = today.withDayOfMonth(1)
-            endDate = today.withDayOfMonth(today.lengthOfMonth())
+            val month = YearMonth.from(anchorDate)
+            startDate = month.atDay(1)
+            endDate = month.atEndOfMonth()
         }
     }
 
@@ -84,25 +115,141 @@ fun ReportScreen() {
         }
     }
 
-    val normalPay = periodRecords.sumOf { it.normalPay }
-    val overtimePay = periodRecords.sumOf { it.overtimePay }
-    val pieceAndCommission = periodRecords.sumOf {
-        it.piecePay + it.commissionPay
+    val reportData = remember(activeProfile?.name, startDate, endDate, periodRecords) {
+        ReportExporter.buildData(
+            profileName = activeProfile?.name ?: "未命名档案",
+            startDate = startDate,
+            endDate = endDate,
+            records = periodRecords
+        )
     }
-    val bonusAndAllowance = periodRecords.sumOf {
-        it.bonus + it.allowance + it.nightAllowance
-    }
-    val deduction = periodRecords.sumOf { it.deduction }
-    val totalPay = periodRecords.sumOf { it.totalPay }
 
-    val normalMinutes = periodRecords.sumOf { it.normalMinutes }
-    val overtimeMinutes = periodRecords.sumOf { it.overtimeMinutes }
+    fun buildExportFileName(format: ExportFormat): String {
+        val safeName = (activeProfile?.name ?: "SalaryBook")
+            .replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_")
+        return "SalaryBook_${safeName}_${startDate}_${endDate}.${format.extension}"
+    }
+
+    fun handleExport(uri: Uri?, format: ExportFormat) {
+        if (uri == null) return
+
+        scope.launch {
+            try {
+                val bytes = withContext(Dispatchers.Default) {
+                    when (format) {
+                        ExportFormat.XLSX -> ReportExporter.buildXlsx(reportData)
+                        ExportFormat.DOCX -> ReportExporter.buildDocx(reportData)
+                        ExportFormat.PDF -> ReportExporter.buildPdf(reportData)
+                        ExportFormat.CSV -> ReportExporter.buildCsv(reportData)
+                    }
+                }
+
+                val cacheCopy = withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        output.write(bytes)
+                    } ?: error("无法写入目标文件")
+
+                    val exportDir = File(context.cacheDir, "exports").apply {
+                        mkdirs()
+                    }
+                    val copy = File(exportDir, buildExportFileName(format))
+                    copy.writeBytes(bytes)
+                    copy
+                }
+
+                exportMessage = "已导出：${format.label}"
+                exportedFile = ExportedFile(cacheCopy, format)
+            } catch (e: Exception) {
+                exportMessage = "导出失败：${e.message}"
+            }
+        }
+    }
+
+    fun openExported(info: ExportedFile) {
+        try {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                info.file
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, info.format.mimeType)
+                addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_ACTIVITY_NEW_TASK
+                )
+            }
+            context.startActivity(Intent.createChooser(intent, "选择打开方式"))
+            exportedFile = null
+        } catch (e: Exception) {
+            exportMessage = "未找到可打开该格式的应用，请尝试使用「分享」发送到 WPS 或 Office"
+        }
+    }
+
+    fun shareExported(info: ExportedFile) {
+        try {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                info.file
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = info.format.mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "分享报表"))
+            exportedFile = null
+        } catch (e: Exception) {
+            exportMessage = "分享失败：${e.message}"
+        }
+    }
+
+    val xlsxLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(ExportFormat.XLSX.mimeType)
+    ) { uri -> handleExport(uri, ExportFormat.XLSX) }
+
+    val docxLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(ExportFormat.DOCX.mimeType)
+    ) { uri -> handleExport(uri, ExportFormat.DOCX) }
+
+    val pdfLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(ExportFormat.PDF.mimeType)
+    ) { uri -> handleExport(uri, ExportFormat.PDF) }
+
+    val csvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(ExportFormat.CSV.mimeType)
+    ) { uri -> handleExport(uri, ExportFormat.CSV) }
+
+    fun launchExport(format: ExportFormat) {
+        val filename = buildExportFileName(format)
+
+        when (format) {
+            ExportFormat.XLSX -> xlsxLauncher.launch(filename)
+            ExportFormat.DOCX -> docxLauncher.launch(filename)
+            ExportFormat.PDF -> pdfLauncher.launch(filename)
+            ExportFormat.CSV -> csvLauncher.launch(filename)
+        }
+    }
+
+    val totals = reportData.totals
+    val normalPay = totals.normalPay
+    val overtimePay = totals.overtimePay
+    val pieceAndCommission = totals.pieceAndCommission
+    val bonusAndAllowance = totals.bonusAndAllowance
+    val deduction = totals.deduction
+    val totalPay = totals.totalPay
+
+    val normalMinutes = totals.normalMinutes
+    val overtimeMinutes = totals.weekdayOvertimeMinutes +
+            totals.restDayOvertimeMinutes +
+            totals.holidayOvertimeMinutes
     val workDays = periodRecords.map { it.workDate }.distinct().size
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ReportBackground)
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(18.dp)
     ) {
@@ -110,7 +257,7 @@ fun ReportScreen() {
             text = "工资报表",
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
-            color = ReportText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Spacer(Modifier.height(6.dp))
@@ -118,7 +265,7 @@ fun ReportScreen() {
         Text(
             text = activeProfile?.name ?: "暂无工作档案",
             fontSize = 13.sp,
-            color = ReportSecondary
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Spacer(Modifier.height(18.dp))
@@ -136,6 +283,84 @@ fun ReportScreen() {
                     )
                 ) {
                     Text(value)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // 期间选择：上一期 / 点击选择 / 下一期
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                IconButton(
+                    onClick = {
+                        anchorDate = when (period) {
+                            "季度" -> anchorDate.minusMonths(3)
+                            "年度" -> anchorDate.minusYears(1)
+                            else -> anchorDate.minusMonths(1)
+                        }
+                    }
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "上一期"
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { showPeriodPicker = true }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = periodLabel(period, anchorDate),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Spacer(Modifier.height(2.dp))
+
+                    Text(
+                        text = "点击切换具体${
+                            when (period) {
+                                "季度" -> "季度"
+                                "年度" -> "年份"
+                                else -> "月份"
+                            }
+                        } · ${startDate} 至 ${endDate}",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        anchorDate = when (period) {
+                            "季度" -> anchorDate.plusMonths(3)
+                            "年度" -> anchorDate.plusYears(1)
+                            else -> anchorDate.plusMonths(1)
+                        }
+                    }
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "下一期"
+                    )
                 }
             }
         }
@@ -168,7 +393,7 @@ fun ReportScreen() {
                 Spacer(Modifier.height(8.dp))
 
                 Text(
-                    text = "${startDate} 至 ${endDate}",
+                    text = "${periodLabel(period, anchorDate)} · $startDate 至 $endDate",
                     color = Color.White.copy(alpha = 0.7f),
                     fontSize = 12.sp
                 )
@@ -181,7 +406,7 @@ fun ReportScreen() {
             text = "工资构成",
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
-            color = ReportText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Spacer(Modifier.height(12.dp))
@@ -190,7 +415,7 @@ fun ReportScreen() {
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(
-                containerColor = Color.White
+                containerColor = MaterialTheme.colorScheme.surface
             )
         ) {
             Column(
@@ -203,7 +428,7 @@ fun ReportScreen() {
                 ReportItem("奖金及补贴", "¥ ${money(bonusAndAllowance)}")
                 ReportItem("扣款", "-¥ ${money(deduction)}")
 
-                HorizontalDivider(color = Color(0xFFECEFF3))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 ReportItem(
                     "最终合计",
@@ -219,7 +444,7 @@ fun ReportScreen() {
             text = "工时统计",
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
-            color = ReportText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Spacer(Modifier.height(12.dp))
@@ -253,23 +478,293 @@ fun ReportScreen() {
 
             Text(
                 text = "当前统计期间还没有工时记录",
-                color = ReportSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp
             )
         }
 
         Spacer(Modifier.height(18.dp))
 
-        OutlinedButton(
-            onClick = {},
-            enabled = false,
+        Button(
+            onClick = { showExportDialog = true },
+            enabled = activeProfile != null && periodRecords.isNotEmpty(),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("报表导出功能暂未开放")
+            Text("导出报表")
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        OutlinedButton(
+            onClick = {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "SalaryBook 工资报表")
+                    putExtra(Intent.EXTRA_TEXT, ReportExporter.buildSummary(reportData))
+                }
+                context.startActivity(
+                    Intent.createChooser(intent, "分享工资报表")
+                )
+            },
+            enabled = activeProfile != null && periodRecords.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("分享报表摘要")
+        }
+
+        if (exportMessage.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+
+            Text(
+                text = exportMessage,
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 13.sp
+            )
         }
 
         Spacer(Modifier.height(20.dp))
     }
+
+    if (showPeriodPicker) {
+        PeriodPickerDialog(
+            period = period,
+            anchorDate = anchorDate,
+            onDismiss = { showPeriodPicker = false },
+            onConfirm = { picked ->
+                anchorDate = picked
+                showPeriodPicker = false
+            }
+        )
+    }
+
+    if (showExportDialog) {
+        AlertDialog(
+            onDismissRequest = { showExportDialog = false },
+            title = { Text("选择导出格式") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "当前期间：${periodLabel(period, anchorDate)}",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    ExportFormat.entries.forEach { format ->
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showExportDialog = false
+                                    launchExport(format)
+                                },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Text(
+                                text = format.label,
+                                modifier = Modifier.padding(
+                                    horizontal = 14.dp,
+                                    vertical = 13.dp
+                                ),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showExportDialog = false }) {
+                    Text("取消")
+                }
+            }
+        )
+    }
+
+    exportedFile?.let { info ->
+        AlertDialog(
+            onDismissRequest = { exportedFile = null },
+            title = { Text("导出成功") },
+            text = {
+                Text(
+                    "文件已保存为 .${info.format.extension} 格式。\n\n" +
+                            "提示：Excel / Word 文件本质上是压缩包，请勿使用文本查看器打开，" +
+                            "否则会看到 PK 开头的二进制乱码。\n\n" +
+                            "请点击「打开」选择 WPS / Office 等应用，或点击「分享」发送到对应应用。"
+                )
+            },
+            confirmButton = {
+                Row {
+                    TextButton(
+                        onClick = { shareExported(info) }
+                    ) {
+                        Text("分享")
+                    }
+
+                    TextButton(
+                        onClick = { openExported(info) }
+                    ) {
+                        Text("打开")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { exportedFile = null }) {
+                    Text("完成")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun PeriodPickerDialog(
+    period: String,
+    anchorDate: LocalDate,
+    onDismiss: () -> Unit,
+    onConfirm: (LocalDate) -> Unit
+) {
+    var year by remember(anchorDate) { mutableStateOf(anchorDate.year) }
+    var month by remember(anchorDate) { mutableStateOf(anchorDate.monthValue) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                when (period) {
+                    "季度" -> "选择季度"
+                    "年度" -> "选择年份"
+                    else -> "选择月份"
+                }
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    IconButton(onClick = { year -= 1 }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "上一年"
+                        )
+                    }
+
+                    Text(
+                        "$year 年",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    IconButton(onClick = { year += 1 }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "下一年"
+                        )
+                    }
+                }
+
+                when (period) {
+                    "季度" -> {
+                        val currentQuarter = ((month - 1) / 3) + 1
+                        listOf(
+                            1 to listOf("第一季度", "1月 - 3月"),
+                            2 to listOf("第二季度", "4月 - 6月"),
+                            3 to listOf("第三季度", "7月 - 9月"),
+                            4 to listOf("第四季度", "10月 - 12月")
+                        ).chunked(2).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowItems.forEach { (quarter, texts) ->
+                                    val selected = quarter == currentQuarter
+                                    if (selected) {
+                                        Button(
+                                            onClick = {
+                                                month = (quarter - 1) * 3 + 1
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(texts[0])
+                                        }
+                                    } else {
+                                        OutlinedButton(
+                                            onClick = {
+                                                month = (quarter - 1) * 3 + 1
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(texts[0])
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    "年度" -> {
+                        Text(
+                            "点击确定查看 $year 年全年报表",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    else -> {
+                        (1..12).chunked(3).forEach { rowMonths ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowMonths.forEach { m ->
+                                    val selected = m == month
+                                    if (selected) {
+                                        Button(
+                                            onClick = { month = m },
+                                            modifier = Modifier.weight(1f),
+                                            contentPadding = PaddingValues(vertical = 8.dp)
+                                        ) {
+                                            Text("${m}月")
+                                        }
+                                    } else {
+                                        OutlinedButton(
+                                            onClick = { month = m },
+                                            modifier = Modifier.weight(1f),
+                                            contentPadding = PaddingValues(vertical = 8.dp)
+                                        ) {
+                                            Text("${m}月")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val safeMonth = when (period) {
+                        "季度" -> ((month - 1) / 3) * 3 + 1
+                        "年度" -> 1
+                        else -> month
+                    }
+                    onConfirm(LocalDate.of(year, safeMonth, 1))
+                }
+            ) {
+                Text("确定")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消")
+            }
+        }
+    )
 }
 
 @Composable
@@ -284,13 +779,13 @@ private fun ReportItem(
     ) {
         Text(
             text = title,
-            color = Color(0xFF687589),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 14.sp
         )
 
         Text(
             text = amount,
-            color = if (important) ReportGreen else ReportText,
+            color = if (important) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold
         )
@@ -307,14 +802,14 @@ private fun ReportStat(
         modifier = modifier,
         shape = RoundedCornerShape(15.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White
+            containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
         Column(Modifier.padding(16.dp)) {
             Text(
                 text = title,
                 fontSize = 12.sp,
-                color = ReportSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(Modifier.height(8.dp))
@@ -323,14 +818,31 @@ private fun ReportStat(
                 text = value,
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp,
-                color = ReportText
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
     }
 }
 
+private fun periodLabel(period: String, anchorDate: LocalDate): String {
+    return when (period) {
+        "季度" -> {
+            val quarter = ((anchorDate.monthValue - 1) / 3) + 1
+            "${anchorDate.year}年 第${quarter}季度"
+        }
+
+        "年度" -> "${anchorDate.year}年"
+
+        else -> "${anchorDate.year}年${anchorDate.monthValue}月"
+    }
+}
+
 private fun money(value: Double): String {
-    return String.format(Locale.CHINA, "%,.2f", value)
+    return if (value < 0) {
+        "-" + String.format(Locale.CHINA, "%,.2f", -value)
+    } else {
+        String.format(Locale.CHINA, "%,.2f", value)
+    }
 }
 
 private fun hours(minutes: Int): String {

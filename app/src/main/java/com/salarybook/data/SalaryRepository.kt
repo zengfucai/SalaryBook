@@ -1,6 +1,7 @@
 
 package com.salarybook.data
 
+import com.salarybook.data.local.PersonalProfileEntity
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.local.WorkProfileEntity
 import com.salarybook.data.local.WorkRecordEntity
@@ -12,6 +13,7 @@ class SalaryRepository(
 
     private val profileDao = database.workProfileDao()
     private val recordDao = database.workRecordDao()
+    private val personalProfileDao = database.personalProfileDao()
 
     // ---------------- 工作档案 ----------------
 
@@ -143,5 +145,18 @@ class SalaryRepository(
             startDate,
             endDate
         )
+    }
+    // ---------------- 个人档案 ----------------
+
+    fun getPersonalProfile(): Flow<PersonalProfileEntity?> {
+        return personalProfileDao.getPersonalProfile()
+    }
+
+    suspend fun getPersonalProfileOnce(): PersonalProfileEntity? {
+        return personalProfileDao.getPersonalProfileOnce()
+    }
+
+    suspend fun savePersonalProfile(profile: PersonalProfileEntity) {
+        personalProfileDao.save(profile)
     }
 }

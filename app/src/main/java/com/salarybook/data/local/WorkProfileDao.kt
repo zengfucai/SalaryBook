@@ -1,4 +1,3 @@
-
 package com.salarybook.data.local
 
 import androidx.room.Dao
@@ -15,6 +14,12 @@ interface WorkProfileDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(profile: WorkProfileEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertProfiles(profiles: List<WorkProfileEntity>)
+
+    @Query("DELETE FROM work_profiles")
+    suspend fun clearProfiles()
 
     @Update
     suspend fun update(profile: WorkProfileEntity)

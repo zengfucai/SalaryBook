@@ -22,11 +22,8 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
 
-private val HomeBackground = Color(0xFFF5F7FB)
 private val HomeNavy = Color(0xFF193B68)
 private val HomeGreen = Color(0xFF80E0B6)
-private val HomeText = Color(0xFF202B3C)
-private val HomeSecondary = Color(0xFF8792A5)
 
 @Composable
 fun HomeScreen() {
@@ -82,7 +79,7 @@ fun HomeScreen() {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(HomeBackground),
+            .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -93,7 +90,7 @@ fun HomeScreen() {
                     "工资工时",
                     fontSize = 25.sp,
                     fontWeight = FontWeight.Bold,
-                    color = HomeText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Spacer(Modifier.height(5.dp))
@@ -102,7 +99,7 @@ fun HomeScreen() {
                     activeProfile?.name?.let { "当前档案：$it" }
                         ?: "请先创建工作档案",
                     fontSize = 13.sp,
-                    color = HomeSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -260,7 +257,7 @@ private fun StatisticCard(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White
+            containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
         Column(
@@ -270,7 +267,7 @@ private fun StatisticCard(
         ) {
             Text(
                 title,
-                color = HomeSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
 
@@ -278,7 +275,7 @@ private fun StatisticCard(
 
             Text(
                 value,
-                color = HomeText,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -294,7 +291,7 @@ private fun RecentRecordCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White
+            containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
         Row(
@@ -310,7 +307,7 @@ private fun RecentRecordCard(
                 Text(
                     record.workDate,
                     fontWeight = FontWeight.SemiBold,
-                    color = HomeText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Spacer(Modifier.height(5.dp))
@@ -318,7 +315,7 @@ private fun RecentRecordCard(
                 Text(
                     "正常 ${formatHours(record.normalMinutes)} 小时 · 加班 ${formatHours(record.overtimeMinutes)} 小时",
                     fontSize = 12.sp,
-                    color = HomeSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -338,7 +335,7 @@ private fun EmptyRecordsCard() {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White
+            containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
         Column(
@@ -349,7 +346,7 @@ private fun EmptyRecordsCard() {
         ) {
             Text(
                 "暂时还没有工时记录",
-                color = HomeSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp
             )
 
@@ -357,7 +354,7 @@ private fun EmptyRecordsCard() {
 
             Text(
                 "添加第一条记录，开始管理你的工资吧。",
-                color = HomeSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
         }

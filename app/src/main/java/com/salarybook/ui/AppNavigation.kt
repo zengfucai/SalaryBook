@@ -1,19 +1,29 @@
-
 package com.salarybook.ui
-import com.salarybook.ui.home.HomeScreen
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.salarybook.ui.calendar.CalendarScreen
+import com.salarybook.ui.home.HomeScreen
 import com.salarybook.ui.record.RecordScreen
 import com.salarybook.ui.report.ReportScreen
 import com.salarybook.ui.settings.SettingsScreen
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 
 enum class AppPage(
     val title: String,
@@ -27,16 +37,30 @@ enum class AppPage(
 }
 
 @Composable
-fun AppNavigation() {
+fun AppNavigation(
+    darkMode: Boolean = false,
+    onDarkModeChange: (Boolean) -> Unit = {}
+) {
     var currentPage by remember {
         mutableStateOf(AppPage.HOME)
     }
 
+    // 从日历跳转到记工时页面时携带的请求
+    var recordRequestDate by remember {
+        mutableStateOf<LocalDate?>(null)
+    }
+    var recordRequestProfileId by remember {
+        mutableStateOf<Long?>(null)
+    }
+    var recordRequestKey by remember {
+        mutableStateOf(0L)
+    }
+
     Scaffold(
-        containerColor = Color(0xFFF5F7FB),
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar(
-                containerColor = Color.White,
+                containerColor = MaterialTheme.colorScheme.surface,
                 tonalElevation = 8.dp
             ) {
                 AppPage.entries.forEach { page ->
@@ -59,11 +83,11 @@ fun AppNavigation() {
                             )
                         },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF2864B4),
-                            selectedTextColor = Color(0xFF2864B4),
-                            indicatorColor = Color(0xFFEAF1FC),
-                            unselectedIconColor = Color(0xFF929BAA),
-                            unselectedTextColor = Color(0xFF929BAA)
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.surfaceVariant,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     )
                 }
@@ -77,10 +101,36 @@ fun AppNavigation() {
         ) {
             when (currentPage) {
                 AppPage.HOME -> HomeScreen()
-                AppPage.CALENDAR -> CalendarScreen()
-                AppPage.RECORD -> RecordScreen()
+                AppPage.CALENDAR -> CalendarScreen(
+                    onEditRecord = { profileId, date ->
+                        recordRequestProfileId = profileId
+                        recordRequestDate = date
+                        recordRequestKey += 1
+                        currentPage = AppPage.RECORD
+                    },
+                    onAddRecord = { profileId, date ->
+                        recordRequestProfileId = profileId
+                        recordRequestDate = date
+                        recordRequestKey += 1
+                        currentPage = AppPage.RECORD
+                    }
+                )
+
+                AppPage.RECORD -> RecordScreen(
+                    requestedDate = recordRequestDate,
+                    requestedProfileId = recordRequestProfileId,
+                    requestKey = recordRequestKey,
+                    onRequestHandled = {
+                        recordRequestDate = null
+                        recordRequestProfileId = null
+                    }
+                )
+
                 AppPage.REPORT -> ReportScreen()
-                AppPage.SETTINGS -> SettingsScreen()
+                AppPage.SETTINGS -> SettingsScreen(
+                    darkMode = darkMode,
+                    onDarkModeChange = onDarkModeChange
+                )
             }
         }
     }

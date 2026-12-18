@@ -11,9 +11,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         WorkProfileEntity::class,
-        WorkRecordEntity::class
+        WorkRecordEntity::class,
+        PersonalProfileEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class SalaryDatabase : RoomDatabase() {
@@ -21,6 +22,8 @@ abstract class SalaryDatabase : RoomDatabase() {
     abstract fun workProfileDao(): WorkProfileDao
 
     abstract fun workRecordDao(): WorkRecordDao
+
+    abstract fun personalProfileDao(): PersonalProfileDao
 
     companion object {
 
@@ -244,6 +247,39 @@ abstract class SalaryDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 数据库 4 -> 5
+         *
+         * 1. 工作档案新增工资项目启用配置。
+         * 2. 新增个人档案表（个人信息及每月固定社保/公积金/年金等）。
+         */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE work_profiles ADD COLUMN enabledSalaryItems TEXT NOT NULL DEFAULT ''"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS personal_profiles (
+                        id INTEGER PRIMARY KEY NOT NULL,
+                        name TEXT NOT NULL,
+                        jobTitle TEXT NOT NULL,
+                        company TEXT NOT NULL,
+                        socialSecurity REAL NOT NULL,
+                        housingFund REAL NOT NULL,
+                        annuity REAL NOT NULL,
+                        otherDeduction REAL NOT NULL,
+                        fixedAllowance REAL NOT NULL,
+                        fixedBonus REAL NOT NULL,
+                        notes TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): SalaryDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -254,7 +290,8 @@ abstract class SalaryDatabase : RoomDatabase() {
                     .addMigrations(
                         MIGRATION_1_2,
                         MIGRATION_2_3,
-                        MIGRATION_3_4
+                        MIGRATION_3_4,
+                        MIGRATION_4_5
                     )
                     .build()
                     .also {

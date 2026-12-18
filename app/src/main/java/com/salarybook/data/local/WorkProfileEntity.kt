@@ -45,6 +45,10 @@ data class WorkProfileEntity(
     @ColumnInfo(defaultValue = "''")
     val customDeductionNames: String = "",
 
+    // 启用的工资项目 key，逗号分隔；为空表示全部启用（兼容旧数据）
+    @ColumnInfo(defaultValue = "''")
+    val enabledSalaryItems: String = "",
+
     val isActive: Boolean = true,
 
     val createdAt: Long = System.currentTimeMillis()

@@ -1,31 +1,47 @@
 
 package com.salarybook.ui.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.salarybook.data.AppInfo
+import com.salarybook.data.BackupManager
 import com.salarybook.data.SalaryRepository
+import com.salarybook.data.local.PersonalProfileEntity
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.local.WorkProfileEntity
+import com.salarybook.domain.salary.SalaryItemConfig
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
-private val SettingsBackground = Color(0xFFF5F7FB)
 private val SettingsSecondary = Color(0xFF8792A5)
 private val SettingsGreen = Color(0xFF159B70)
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(
+    darkMode: Boolean = false,
+    onDarkModeChange: (Boolean) -> Unit = {}
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -33,11 +49,21 @@ fun SettingsScreen() {
         SalaryRepository(SalaryDatabase.getInstance(context))
     }
 
+    val backupManager = remember {
+        BackupManager(context, SalaryDatabase.getInstance(context))
+    }
+
     val profiles by repository.getAllProfiles()
         .collectAsState(initial = emptyList())
 
     val activeProfile by repository.getActiveProfile()
         .collectAsState(initial = null)
+
+    val personalProfile by repository.getPersonalProfile()
+        .collectAsState(initial = null)
+
+    var personalEditorVisible by remember { mutableStateOf(false) }
+    var slipExportVisible by remember { mutableStateOf(false) }
 
     var editorVisible by remember { mutableStateOf(false) }
     var editingProfile by remember {
@@ -47,13 +73,56 @@ fun SettingsScreen() {
         mutableStateOf<WorkProfileEntity?>(null)
     }
 
-    var darkMode by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var showAboutDialog by remember { mutableStateOf(false) }
+    var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+
+        scope.launch {
+            try {
+                val json = backupManager.exportToJson()
+
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        output.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("无法写入目标文件")
+                }
+
+                message = "数据备份成功"
+            } catch (e: Exception) {
+                message = "备份失败：${e.message}"
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+
+        scope.launch {
+            try {
+                val json = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        input.readBytes().toString(Charsets.UTF_8)
+                    } ?: error("无法读取备份文件")
+                }
+
+                pendingRestoreJson = json
+            } catch (e: Exception) {
+                message = "读取备份失败：${e.message}"
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(SettingsBackground)
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(18.dp)
     ) {
@@ -114,7 +183,7 @@ fun SettingsScreen() {
 
             profiles.forEach { profile ->
                 HorizontalDivider(
-                    color = Color(0xFFECEFF3),
+                    color = MaterialTheme.colorScheme.outlineVariant,
                     modifier = Modifier.padding(vertical = 10.dp)
                 )
 
@@ -209,6 +278,90 @@ fun SettingsScreen() {
 
         Spacer(Modifier.height(16.dp))
 
+        // 个人档案
+        SettingsCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "个人档案",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                TextButton(onClick = { personalEditorVisible = true }) {
+                    Text("编辑")
+                }
+            }
+
+            val info = personalProfile
+            if (info == null || (info.name.isBlank() && info.company.isBlank() &&
+                        info.jobTitle.isBlank() && info.socialSecurity == 0.0 &&
+                        info.housingFund == 0.0 && info.annuity == 0.0)
+            ) {
+                Text(
+                    "记录姓名、工作岗位、公司名称，以及每月固定社保、公积金、年金、补贴、奖金等，导出工资条时会自动使用。",
+                    color = SettingsSecondary,
+                    fontSize = 13.sp
+                )
+            } else {
+                val displayName = info.name.ifBlank { "未填写姓名" }
+                Text(
+                    displayName,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                val subParts = buildList {
+                    if (info.jobTitle.isNotBlank()) add("岗位：${info.jobTitle}")
+                    if (info.company.isNotBlank()) add("公司：${info.company}")
+                }
+                if (subParts.isNotEmpty()) {
+                    Text(
+                        subParts.joinToString(" · "),
+                        color = SettingsSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                Text(
+                    String.format(
+                        java.util.Locale.CHINA,
+                        "每月社保 %.2f · 公积金 %.2f · 年金 %.2f · 其他扣款 %.2f · 固定补贴 %.2f · 固定奖金 %.2f",
+                        info.socialSecurity, info.housingFund, info.annuity,
+                        info.otherDeduction, info.fixedAllowance, info.fixedBonus
+                    ),
+                    color = SettingsSecondary,
+                    fontSize = 12.sp
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Button(
+                onClick = { slipExportVisible = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("导出工资条")
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            Text(
+                "支持按月、多个月、季度或全年导出，可选 PDF / Word / Excel / CSV 格式。",
+                color = SettingsSecondary,
+                fontSize = 12.sp
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+
         SettingsCard {
             Text(
                 "应用设置",
@@ -220,12 +373,13 @@ fun SettingsScreen() {
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
                 Column {
                     Text("深色模式")
                     Text(
-                        "跟随个人使用偏好",
+                        "切换应用整体配色，设置会自动保存",
                         color = SettingsSecondary,
                         fontSize = 12.sp
                     )
@@ -233,23 +387,52 @@ fun SettingsScreen() {
 
                 Switch(
                     checked = darkMode,
-                    onCheckedChange = { darkMode = it }
+                    onCheckedChange = onDarkModeChange
                 )
             }
 
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 14.dp),
-                color = Color(0xFFECEFF3)
+                color = MaterialTheme.colorScheme.outlineVariant
             )
 
             SettingItem(
-                "数据备份与恢复",
-                "备份、恢复个人工资记录"
+                title = "数据备份",
+                description = "将档案、工时记录和时段模板导出为 JSON 文件",
+                onClick = {
+                    val timestamp = LocalDateTime.now().format(
+                        DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
+                    )
+                    exportBackupLauncher.launch("SalaryBook_backup_$timestamp.json")
+                }
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 6.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
             )
 
             SettingItem(
-                "关于应用",
-                "SalaryBook 版本 1.0"
+                title = "数据恢复",
+                description = "从备份文件恢复数据（会覆盖当前全部数据）",
+                onClick = {
+                    importBackupLauncher.launch(
+                        arrayOf("application/json", "text/plain", "*/*")
+                    )
+                }
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 6.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+
+            SettingItem(
+                title = "关于应用",
+                description = "SalaryBook 版本 ${AppInfo.VERSION_NAME} · 功能介绍与作者信息",
+                onClick = {
+                    showAboutDialog = true
+                }
             )
         }
 
@@ -266,7 +449,7 @@ fun SettingsScreen() {
         Spacer(Modifier.height(20.dp))
 
         Text(
-            "zengyu6239@gamil.com",
+            "zengyu6239@gmail.com",
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             color = Color(0xFF9AA3B0),
@@ -274,6 +457,49 @@ fun SettingsScreen() {
         )
 
         Spacer(Modifier.height(20.dp))
+    }
+
+    if (showAboutDialog) {
+        AboutDialog(
+            onDismiss = { showAboutDialog = false }
+        )
+    }
+
+    pendingRestoreJson?.let { json ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreJson = null },
+            title = { Text("确认恢复数据") },
+            text = {
+                Text(
+                    "恢复备份会覆盖当前的全部工资档案、工时记录和时段模板，且无法撤销。\n\n确定要继续吗？"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRestoreJson = null
+                        scope.launch {
+                            try {
+                                backupManager.importFromJson(json)
+                                message = "数据恢复成功"
+                            } catch (e: Exception) {
+                                message = "恢复失败：${e.message}"
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("确认恢复")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestoreJson = null }) {
+                    Text("取消")
+                }
+            }
+        )
     }
 
     if (editorVisible) {
@@ -298,6 +524,31 @@ fun SettingsScreen() {
                     }
                 }
             }
+        )
+    }
+
+    if (personalEditorVisible) {
+        PersonalProfileDialog(
+            profile = personalProfile,
+            defaultName = activeProfile?.name.orEmpty(),
+            onDismiss = { personalEditorVisible = false },
+            onSave = { entity ->
+                scope.launch {
+                    try {
+                        repository.savePersonalProfile(entity)
+                        message = "个人档案保存成功"
+                        personalEditorVisible = false
+                    } catch (e: Exception) {
+                        message = "保存失败：${e.message}"
+                    }
+                }
+            }
+        )
+    }
+
+    if (slipExportVisible) {
+        SalarySlipExportDialog(
+            onDismiss = { slipExportVisible = false }
         )
     }
 
@@ -436,12 +687,16 @@ private fun ProfileEditorDialog(
         mutableStateOf((profile?.nightAllowancePerHour ?: 0.0).toString())
     }
 
-    var customIncomeNames by remember(profile?.id) {
-        mutableStateOf(profile?.customIncomeNames ?: "")
+    var enabledSalaryItems by remember(profile?.id) {
+        mutableStateOf(SalaryItemConfig.parseEnabled(profile?.enabledSalaryItems))
     }
 
-    var customDeductionNames by remember(profile?.id) {
-        mutableStateOf(profile?.customDeductionNames ?: "")
+    var customIncomeList by remember(profile?.id) {
+        mutableStateOf(parseCustomNames(profile?.customIncomeNames))
+    }
+
+    var customDeductionList by remember(profile?.id) {
+        mutableStateOf(parseCustomNames(profile?.customDeductionNames))
     }
 
     var errorMessage by remember { mutableStateOf("") }
@@ -454,7 +709,7 @@ private fun ProfileEditorDialog(
                 .heightIn(max = 720.dp),
             shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(
-                containerColor = Color.White
+                containerColor = MaterialTheme.colorScheme.surface
             )
         ) {
             Column(
@@ -661,44 +916,13 @@ private fun ProfileEditorDialog(
 
             HorizontalDivider()
 
-            Text(
-                "自定义收入项目",
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
-            )
-
-            Text(
-                "每行填写一个名称，例如：交通补助、餐费补助、全勤奖。",
-                fontSize = 12.sp,
-                color = SettingsSecondary
-            )
-
-            OutlinedTextField(
-                value = customIncomeNames,
-                onValueChange = { customIncomeNames = it },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                placeholder = { Text("交通补助\n餐费补助") }
-            )
-
-            Text(
-                "自定义扣款项目",
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
-            )
-
-            Text(
-                "每行填写一个名称，例如：迟到扣款、餐费扣款。",
-                fontSize = 12.sp,
-                color = SettingsSecondary
-            )
-
-            OutlinedTextField(
-                value = customDeductionNames,
-                onValueChange = { customDeductionNames = it },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                placeholder = { Text("迟到扣款\n其他扣款") }
+            SalaryItemEditor(
+                enabledKeys = enabledSalaryItems,
+                onEnabledKeysChange = { enabledSalaryItems = it },
+                customIncomeNames = customIncomeList,
+                onCustomIncomeNamesChange = { customIncomeList = it },
+                customDeductionNames = customDeductionList,
+                onCustomDeductionNamesChange = { customDeductionList = it }
             )
 
             if (errorMessage.isNotBlank()) {
@@ -796,8 +1020,17 @@ private fun ProfileEditorDialog(
                             restDayOvertimeMultiplier = restDay!!,
                             holidayOvertimeMultiplier = holiday!!,
                             nightAllowancePerHour = night!!,
-                            customIncomeNames = customIncomeNames.trim(),
-                            customDeductionNames = customDeductionNames.trim(),
+                            customIncomeNames = customIncomeList
+                                .map { it.trim() }
+                                .filter { it.isNotBlank() }
+                                .distinct()
+                                .joinToString("\n"),
+                            customDeductionNames = customDeductionList
+                                .map { it.trim() }
+                                .filter { it.isNotBlank() }
+                                .distinct()
+                                .joinToString("\n"),
+                            enabledSalaryItems = SalaryItemConfig.serializeEnabled(enabledSalaryItems),
                             isActive = profile?.isActive ?: true,
                             createdAt = profile?.createdAt
                                 ?: System.currentTimeMillis()
@@ -816,7 +1049,7 @@ private fun ProfileEditorDialog(
 }
 
 @Composable
-private fun ProfileInput(
+fun ProfileInput(
     label: String,
     value: String,
     onValueChange: (String) -> Unit
@@ -846,7 +1079,7 @@ private fun SettingsCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White
+            containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
         Column(
@@ -859,11 +1092,13 @@ private fun SettingsCard(
 @Composable
 private fun SettingItem(
     title: String,
-    description: String
+    description: String,
+    onClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(vertical = 8.dp)
     ) {
         Text(
@@ -877,9 +1112,17 @@ private fun SettingItem(
         Text(
             description,
             fontSize = 12.sp,
-            color = SettingsSecondary
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+private fun parseCustomNames(raw: String?): List<String> {
+    return raw.orEmpty()
+        .split("\n")
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .distinct()
 }
 
 private fun salaryTypeName(type: String): String {

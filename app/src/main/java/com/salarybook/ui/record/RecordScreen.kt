@@ -18,11 +18,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.salarybook.data.BackupManager
 import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.local.WorkProfileEntity
 import com.salarybook.data.local.WorkRecordEntity
 import com.salarybook.domain.salary.SalaryCalculationInput
+import com.salarybook.domain.salary.SalaryItemConfig
 import com.salarybook.domain.salary.SalaryCalculator
 import com.salarybook.domain.salary.WorkSegment
 import com.salarybook.domain.salary.WorkSegmentJson
@@ -41,7 +43,7 @@ private const val OVERTIME_WEEKDAY = "WEEKDAY"
 private const val OVERTIME_REST_DAY = "REST_DAY"
 private const val OVERTIME_HOLIDAY = "HOLIDAY"
 
-private const val TEMPLATE_PREFS = "work_segment_templates"
+private const val TEMPLATE_PREFS = BackupManager.TEMPLATE_PREFS
 
 /**
  * 工作时段模板
@@ -175,7 +177,12 @@ private fun saveTemplates(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecordScreen() {
+fun RecordScreen(
+    requestedDate: LocalDate? = null,
+    requestedProfileId: Long? = null,
+    requestKey: Long = 0L,
+    onRequestHandled: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -248,6 +255,28 @@ fun RecordScreen() {
     LaunchedEffect(activeProfile) {
         if (selectedProfile == null) {
             selectedProfile = activeProfile
+        }
+    }
+
+    // 处理从日历页面跳转过来的日期/档案请求
+    LaunchedEffect(requestKey, profiles) {
+        if (requestKey == 0L ||
+            (requestedDate == null && requestedProfileId == null)
+        ) {
+            return@LaunchedEffect
+        }
+
+        requestedDate?.let { workDate = it }
+
+        val targetProfileId = requestedProfileId
+        if (targetProfileId == null) {
+            onRequestHandled()
+        } else {
+            val target = profiles.firstOrNull { it.id == targetProfileId }
+            if (target != null) {
+                selectedProfile = target
+                onRequestHandled()
+            }
         }
     }
 
@@ -737,40 +766,69 @@ fun RecordScreen() {
                         style = MaterialTheme.typography.titleMedium
                     )
 
-                    NumberField("计件数量", pieceCount) {
-                        pieceCount = it
+                    val enabledItems = SalaryItemConfig.parseEnabled(profile?.enabledSalaryItems)
+                    val hasAnyBuiltIn = SalaryItemConfig.BUILT_IN.any { it.key in enabledItems }
+
+                    if (!hasAnyBuiltIn) {
+                        Text(
+                            "当前工作档案未启用任何内置工资项目，可在「我的 → 工作档案」中配置。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
-                    NumberField("提成基数", commissionBase) {
-                        commissionBase = it
+                    if ("pieceCount" in enabledItems) {
+                        NumberField("计件数量", pieceCount) {
+                            pieceCount = it
+                        }
                     }
 
-                    NumberField("手动提成", commissionPay) {
-                        commissionPay = it
+                    if ("commissionBase" in enabledItems) {
+                        NumberField("提成基数", commissionBase) {
+                            commissionBase = it
+                        }
                     }
 
-                    NumberField("奖金", bonus) {
-                        bonus = it
+                    if ("commissionPay" in enabledItems) {
+                        NumberField("手动提成", commissionPay) {
+                            commissionPay = it
+                        }
                     }
 
-                    NumberField("补贴", allowance) {
-                        allowance = it
+                    if ("bonus" in enabledItems) {
+                        NumberField("奖金", bonus) {
+                            bonus = it
+                        }
                     }
 
-                    NumberField("夜班时长", nightHours) {
-                        nightHours = it
+                    if ("allowance" in enabledItems) {
+                        NumberField("补贴", allowance) {
+                            allowance = it
+                        }
                     }
 
-                    NumberField("夜班补贴", nightAllowance) {
-                        nightAllowance = it
+                    if ("nightHours" in enabledItems) {
+                        NumberField("夜班时长", nightHours) {
+                            nightHours = it
+                        }
                     }
 
-                    NumberField("扣款", deduction) {
-                        deduction = it
+                    if ("nightAllowance" in enabledItems) {
+                        NumberField("夜班补贴", nightAllowance) {
+                            nightAllowance = it
+                        }
                     }
 
-                    NumberField("计薪单位", paidUnits) {
-                        paidUnits = it
+                    if ("deduction" in enabledItems) {
+                        NumberField("扣款", deduction) {
+                            deduction = it
+                        }
+                    }
+
+                    if ("paidUnits" in enabledItems) {
+                        NumberField("计薪单位", paidUnits) {
+                            paidUnits = it
+                        }
                     }
                 }
             }
@@ -1024,7 +1082,13 @@ fun RecordScreen() {
                                 overtimePay = finalCalculation.overtimePay,
                                 totalPay = finalCalculation.netPay,
                                 workSegmentsJson = WorkSegmentJson.encode(finalSegments),
-                                updatedAt = System.currentTimeMillis()
+                                receivedPay = old?.receivedPay,
+                                receivedAt = old?.receivedAt,
+                                createdAt = old?.createdAt ?: System.currentTimeMillis(),
+                                updatedAt = System.currentTimeMillis(),
+                                profileNameSnapshot = old?.profileNameSnapshot
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?: currentProfile.name
                             )
 
                             if (old == null) {
@@ -1532,7 +1596,7 @@ private fun formatHours(minutes: Int): String {
 }
 
 private fun money(value: Double): String {
-    return "¥%.2f".format(value)
+    return if (value < 0) "-¥%.2f".format(-value) else "¥%.2f".format(value)
 }
 
 private fun overtimeTypeName(type: String): String {

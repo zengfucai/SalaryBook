@@ -1,0 +1,37 @@
+package com.salarybook.data
+
+import android.content.Context
+
+object AppPreferences {
+
+    private const val PREFS_NAME = "app_settings"
+    private const val KEY_DARK_MODE = "dark_mode"
+    private const val KEY_LAST_SEEN_VERSION = "last_seen_version_code"
+
+    fun isDarkMode(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_DARK_MODE, false)
+    }
+
+    fun setDarkMode(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_DARK_MODE, enabled)
+            .apply()
+    }
+
+    /**
+     * 返回上次用户确认过的版本号；首次安装或数据被清空时为 0。
+     */
+    fun getLastSeenVersion(context: Context): Int {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_LAST_SEEN_VERSION, 0)
+    }
+
+    fun setLastSeenVersion(context: Context, versionCode: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_LAST_SEEN_VERSION, versionCode)
+            .apply()
+    }
+}

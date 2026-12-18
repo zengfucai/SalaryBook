@@ -1,4 +1,3 @@
-
 package com.salarybook.data.local
 
 import androidx.room.Dao
@@ -14,6 +13,12 @@ interface WorkRecordDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(record: WorkRecordEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRecords(records: List<WorkRecordEntity>)
+
+    @Query("DELETE FROM work_records")
+    suspend fun clearRecords()
 
     @Update
     suspend fun update(record: WorkRecordEntity)
