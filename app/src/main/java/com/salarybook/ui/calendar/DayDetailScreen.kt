@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.local.WorkRecordEntity
+import com.salarybook.domain.salary.BaseSalaryAdjuster
 import com.salarybook.ui.record.RecordScreen
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -71,7 +72,10 @@ fun DayDetailScreen(
     val records by repository.getAllRecords()
         .collectAsState(initial = emptyList())
 
-    val record = records.firstOrNull { it.workDate == date.toString() }
+    val rawRecord = records.firstOrNull { it.workDate == date.toString() }
+    val record = remember(records) {
+        BaseSalaryAdjuster.adjustAll(records).firstOrNull { it.workDate == date.toString() }
+    } ?: rawRecord
 
     var editing by remember(date) { mutableStateOf(false) }
     var editorKey by remember(date) { mutableStateOf(0L) }

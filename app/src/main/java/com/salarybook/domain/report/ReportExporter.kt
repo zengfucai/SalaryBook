@@ -7,6 +7,7 @@ import android.graphics.pdf.PdfDocument
 import com.salarybook.data.local.PersonalFixedItemCodec
 import com.salarybook.data.local.PersonalProfileEntity
 import com.salarybook.data.local.WorkRecordEntity
+import com.salarybook.domain.salary.BaseSalaryAdjuster
 import com.salarybook.domain.salary.WorkSegmentJson
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -81,11 +82,13 @@ object ReportExporter {
         startDate: LocalDate,
         endDate: LocalDate,
         records: List<WorkRecordEntity>,
-        personalProfile: PersonalProfileEntity? = null
+        personalProfile: PersonalProfileEntity? = null,
+        today: LocalDate = LocalDate.now()
     ): ReportExportData {
-        val rows = buildRows(records)
+        val adjustedRecords = BaseSalaryAdjuster.adjustAll(records, today)
+        val rows = buildRows(adjustedRecords)
         val baseTotals = buildTotals(rows)
-        val months = if (personalProfile == null) 0 else recordMonthCount(records, startDate, endDate)
+        val months = if (personalProfile == null) 0 else recordMonthCount(adjustedRecords, startDate, endDate)
 
         val fixedBonus = (personalProfile?.fixedBonus ?: 0.0) * months
         val fixedAllowance = (personalProfile?.fixedAllowance ?: 0.0) * months

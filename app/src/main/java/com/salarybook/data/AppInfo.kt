@@ -1,17 +1,16 @@
 ﻿package com.salarybook.data
 
 object AppInfo {
-    const val VERSION_CODE = 21
-    const val VERSION_NAME = "3.0"
+    const val VERSION_CODE = 22
+    const val VERSION_NAME = "3.1"
+
     const val DEVELOPER_EMAIL = "zengyu6239@gmail.com"
     const val ALIPAY_ACCOUNT = "19104916239"
 
     val CHANGELOG: List<String> = listOf(
-        "工资明细单导出改版为工资报表同款横向项目表：月份按行排列，工资项目全部展开在表头",
-        "PDF/Word/Excel 同步使用深蓝表头、浅蓝分组与合计高亮、统一边框，导出效果与工资报表保持一致",
-        "自定义固定收入、自定义固定扣款自动生成独立项目列，多个月份合并为一张长条工资明细表",
-        "修复工资日历日期格工时显示为“12.00hh”的问题，统一显示为“12.00h”",
-        "修复工资日历累计工时超过实际记录天数的问题：自动清理历史上同一天因切换薪资模式产生的重复工时记录"
+        "优化「底薪 + 加班费」基本工资规则：当月工作日满勤按全额底薪计算，休息日不出勤不影响底薪",
+        "缺勤工作日按「底薪 ÷ 分摊天数 × 缺勤天数」扣减，加班费仍按原倍率另外计算",
+        "首页、工资日历、单日详情、工资报表、报表导出与工资条导出统一使用调整后的月度底薪"
     )
 }
 

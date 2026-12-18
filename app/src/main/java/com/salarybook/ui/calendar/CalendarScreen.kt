@@ -25,6 +25,7 @@ import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.WorkRecordEntity
 import com.salarybook.domain.report.ReportExporter
+import com.salarybook.domain.salary.BaseSalaryAdjuster
 import com.salarybook.domain.salary.WorkSegment
 import com.salarybook.domain.salary.WorkSegmentJson
 import kotlinx.coroutines.flow.flowOf
@@ -76,6 +77,9 @@ fun CalendarScreen(
         )
     }
     val totalPay = monthReport.totals.netPay
+    val displayMonthRecords = remember(monthRecords) {
+        BaseSalaryAdjuster.adjustAll(monthRecords)
+    }
     val workDays = monthRecords.map { it.workDate }.distinct().size
 
     val totalMinutes = monthRecords.sumOf {
@@ -343,7 +347,7 @@ fun CalendarScreen(
                                             .height(74.dp)
                                     )
                                 } else {
-                                    val record = monthRecords.firstOrNull {
+                                    val record = displayMonthRecords.firstOrNull {
                                         it.workDate == date.toString()
                                     }
 

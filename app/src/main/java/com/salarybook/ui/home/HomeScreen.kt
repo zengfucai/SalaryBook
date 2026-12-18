@@ -19,6 +19,7 @@ import com.salarybook.data.SalaryRepository
 import com.salarybook.data.local.SalaryDatabase
 import com.salarybook.data.local.WorkRecordEntity
 import com.salarybook.domain.report.ReportExporter
+import com.salarybook.domain.salary.BaseSalaryAdjuster
 import com.salarybook.domain.salary.salaryTypeName
 import java.time.LocalDate
 import java.time.YearMonth
@@ -68,8 +69,12 @@ fun HomeScreen() {
         )
     }
     val totalPay = monthReport.totals.netPay
-    val normalPay = monthRecords.sumOf { it.normalPay }
-    val overtimePay = monthRecords.sumOf { it.overtimePay }
+    val normalPay = monthReport.totals.normalPay
+    val overtimePay = monthReport.totals.overtimePay
+
+    val displayRecords = remember(records) {
+        BaseSalaryAdjuster.adjustAll(records)
+    }
 
     val workDays = monthRecords.size
 
@@ -241,13 +246,13 @@ fun HomeScreen() {
             )
         }
 
-        if (records.isEmpty()) {
+        if (displayRecords.isEmpty()) {
             item {
                 EmptyRecordsCard()
             }
         } else {
             items(
-                items = records.take(5),
+                items = displayRecords.take(5),
                 key = { it.id }
             ) { record ->
                 RecentRecordCard(record)

@@ -7,6 +7,7 @@ import android.graphics.pdf.PdfDocument
 import com.salarybook.data.local.PersonalFixedItemCodec
 import com.salarybook.data.local.PersonalProfileEntity
 import com.salarybook.data.local.WorkRecordEntity
+import com.salarybook.domain.salary.BaseSalaryAdjuster
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.time.YearMonth
@@ -67,9 +68,10 @@ object SalarySlipExporter {
         months: List<YearMonth>,
         records: List<WorkRecordEntity>
     ): List<SalarySlipData> {
+        val adjustedRecords = BaseSalaryAdjuster.adjustAll(records)
         return months.sorted().map { month ->
             val monthKey = month.toString() // yyyy-MM
-            val monthRecords = records.filter { it.workDate.startsWith(monthKey) }
+            val monthRecords = adjustedRecords.filter { it.workDate.startsWith(monthKey) }
 
             var basic = 0.0
             var performance = 0.0
