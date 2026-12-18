@@ -204,6 +204,30 @@ fun PersonalProfileDialog(
                                     }
                                     result += PersonalFixedItem(itemName, amount)
                                 }
+                                val duplicate = result.groupingBy { it.name }
+                                    .eachCount()
+                                    .entries
+                                    .firstOrNull { it.value > 1 }?.key
+                                if (duplicate != null) {
+                                    errorMessage = "${typeLabel}名称「$duplicate」重复，请合并或修改名称"
+                                    return null
+                                }
+                                val reserved = if (typeLabel.contains("收入")) {
+                                    setOf(
+                                        "月份", "姓名", "岗位", "基本工资", "绩效工资", "奖金", "补贴",
+                                        "加班工资", "其他应发", "应发合计", "收入小计", "应发项目", "实发工资"
+                                    )
+                                } else {
+                                    setOf(
+                                        "社保", "公积金", "年金", "其他扣款", "应扣合计", "应扣项目",
+                                        "扣款合计", "其他固定扣款", "实发工资", "基本工资"
+                                    )
+                                }
+                                val conflict = result.firstOrNull { it.name in reserved }
+                                if (conflict != null) {
+                                    errorMessage = "${typeLabel}「${conflict.name}」与工资条内置项目重名，请换一个名称"
+                                    return null
+                                }
                                 return result
                             }
 

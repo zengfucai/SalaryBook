@@ -10,6 +10,8 @@ import com.salarybook.data.local.WorkRecordEntity
 import com.salarybook.domain.salary.BaseSalaryAdjuster
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
@@ -417,7 +419,10 @@ object SalarySlipExporter {
     private fun xlsxNumCell(column: Int, row: Int, value: Double, style: Int = 0): String {
         val ref = columnLetter(column) + row
         val s = if (style != 0) " s=\"$style\"" else ""
-        return "<c r=\"$ref\"$s><v>$value</v></c>"
+        val normalized = BigDecimal.valueOf(value)
+            .setScale(2, RoundingMode.HALF_UP)
+            .toPlainString()
+        return "<c r=\"$ref\"$s><v>$normalized</v></c>"
     }
 
     private fun columnLetter(column: Int): String {

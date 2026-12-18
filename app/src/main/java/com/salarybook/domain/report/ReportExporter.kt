@@ -11,6 +11,8 @@ import com.salarybook.domain.salary.BaseSalaryAdjuster
 import com.salarybook.domain.salary.WorkSegmentJson
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -100,10 +102,12 @@ object ReportExporter {
         val otherFixedDeduction = (personalProfile?.otherDeduction ?: 0.0) * months
         val extraIncomeItems = if (personalProfile == null) emptyList() else {
             PersonalFixedItemCodec.decode(personalProfile.customIncomeJson)
+                .filter { it.amount != 0.0 }
                 .map { it.name to it.amount * months }
         }
         val extraDeductionItems = if (personalProfile == null) emptyList() else {
             PersonalFixedItemCodec.decode(personalProfile.customDeductionJson)
+                .filter { it.amount != 0.0 }
                 .map { it.name to it.amount * months }
         }
         val fixedIncomeTotal = fixedBonus + fixedAllowance + extraIncomeItems.sumOf { it.second }
@@ -592,7 +596,10 @@ fun buildCsv(data: ReportExportData): ByteArray {
     private fun numCell(column: Int, row: Int, value: Double, style: Int = 0): String {
         val ref = columnLetter(column) + row
         val s = if (style != 0) " s=\"$style\"" else ""
-        return "<c r=\"$ref\"$s><v>$value</v></c>"
+        val normalized = BigDecimal.valueOf(value)
+            .setScale(2, RoundingMode.HALF_UP)
+            .toPlainString()
+        return "<c r=\"$ref\"$s><v>$normalized</v></c>"
     }
 
     private fun columnLetter(column: Int): String {

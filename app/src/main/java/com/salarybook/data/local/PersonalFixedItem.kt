@@ -19,18 +19,18 @@ object PersonalFixedItemCodec {
     fun decode(raw: String?): List<PersonalFixedItem> {
         val value = raw?.trim().orEmpty()
         if (value.isEmpty() || value == EMPTY) return emptyList()
-        return value.split("\n").mapNotNull { line ->
-            if (line.isBlank()) return@mapNotNull null
+        val merged = LinkedHashMap<String, Double>()
+        value.split("\n").forEach { line ->
+            if (line.isBlank()) return@forEach
             val idx = line.indexOf('|')
-            if (idx <= 0) return@mapNotNull null
+            if (idx <= 0) return@forEach
             val name = unescape(line.substring(0, idx)).trim()
             val amount = line.substring(idx + 1).trim().toDoubleOrNull()
             if (name.isNotEmpty() && amount != null && amount.isFinite()) {
-                PersonalFixedItem(name, amount)
-            } else {
-                null
+                merged[name] = (merged[name] ?: 0.0) + amount
             }
         }
+        return merged.map { (name, amount) -> PersonalFixedItem(name, amount) }
     }
 
     fun encode(items: List<PersonalFixedItem>): String {

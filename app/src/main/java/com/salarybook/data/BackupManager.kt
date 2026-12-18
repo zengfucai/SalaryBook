@@ -170,6 +170,7 @@ class BackupManager(
         database.withTransaction {
             recordDao.clearRecords()
             profileDao.clearProfiles()
+            personalProfileDao.clearPersonalProfile()
             restDayDao.clearRestDays()
             absentDayDao.clearAbsentDays()
 

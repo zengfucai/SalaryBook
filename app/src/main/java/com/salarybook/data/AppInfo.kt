@@ -1,16 +1,16 @@
 ﻿package com.salarybook.data
 
 object AppInfo {
-    const val VERSION_CODE = 30
-    const val VERSION_NAME = "3.9"
+    const val VERSION_CODE = 31
+    const val VERSION_NAME = "3.10"
 
     const val DEVELOPER_EMAIL = "zengyu6239@gmail.com"
     const val ALIPAY_ACCOUNT = "19104916239"
 
     val CHANGELOG: List<String> = listOf(
-        "重新设计单日详情页：新增日期状态栏与渐变记录卡片，层次更清晰",
-        "「记录这一天」改为更醒目的「记录当天工时」入口，明确提示可记录工作时段、加班和收入",
-        "休息日与缺勤标记合并为考勤标记卡片，状态高亮与按钮样式更直观"
+        "修复工资报表与工资条 Excel 导出金额出现长小数的问题，统一保留两位小数",
+        "修复个人档案自定义项目重名导致工资条分项与合计不一致的问题，并拦截内置项目重名",
+        "修复从备份恢复数据时未清除旧个人档案的问题，确保恢复后与备份完全一致"
     )
 }
 

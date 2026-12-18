@@ -17,4 +17,7 @@ interface PersonalProfileDao {
 
     @Query("SELECT * FROM personal_profiles WHERE id = 1 LIMIT 1")
     suspend fun getPersonalProfileOnce(): PersonalProfileEntity?
+
+    @Query("DELETE FROM personal_profiles")
+    suspend fun clearPersonalProfile()
 }
