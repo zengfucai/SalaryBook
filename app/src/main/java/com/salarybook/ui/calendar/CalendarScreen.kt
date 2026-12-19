@@ -379,7 +379,8 @@ fun CalendarScreen(
                     val gridSpacing = 4.dp
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         val cellWidth = (maxWidth - gridSpacing * 6f) / 7f
-                        val cellHeight = (cellWidth * 1.25f).coerceIn(72.dp, 90.dp)
+                        // 接近常见月历的方正比例，避免日期格被拉成细长条
+                        val cellHeight = (cellWidth * 1.08f).coerceIn(42.dp, 68.dp)
                         val compactCell = cellWidth < 48.dp
                         val baseDensity = LocalDensity.current
                         val gridFontScale = if (compactCell) {
@@ -549,12 +550,12 @@ private fun CalendarDayCell(
 ) {
     val isWeekend = date.dayOfWeek.value == 6 || date.dayOfWeek.value == 7
     val background = when {
-        isRestDay -> RestDayAccent.copy(alpha = 0.18f)
-        isAbsent -> AbsentDayAccent.copy(alpha = 0.14f)
+        isRestDay -> RestDayAccent.copy(alpha = 0.16f)
+        isAbsent -> AbsentDayAccent.copy(alpha = 0.12f)
         record != null -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
         isToday -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.10f)
-        isWeekend -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+        isWeekend -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.26f)
     }
     val borderColor = when {
         isRestDay -> RestDayAccent
@@ -570,22 +571,22 @@ private fun CalendarDayCell(
     }
     val markerColor = if (isRestDay) RestDayAccent else AbsentDayAccent
     val compactTextStyle = MaterialTheme.typography.labelSmall.copy(
-        fontSize = if (compact) 9.sp else MaterialTheme.typography.labelSmall.fontSize,
-        lineHeight = if (compact) 10.sp else MaterialTheme.typography.labelSmall.lineHeight
+        fontSize = if (compact) 9.sp else 11.sp,
+        lineHeight = if (compact) 10.sp else 13.sp
     )
 
     Surface(
         modifier = modifier
             .height(cellHeight)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = background,
         border = BorderStroke(if (borderColor == Color.Transparent) 0.dp else 1.dp, borderColor)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 2.dp, vertical = 4.dp),
+                .padding(horizontal = 2.dp, vertical = 3.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
@@ -594,8 +595,9 @@ private fun CalendarDayCell(
             ) {
                 Text(
                     date.dayOfMonth.toString(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (isToday || record != null || isRestDay || isAbsent) FontWeight.Bold else FontWeight.Normal,
+                    fontSize = if (compact) 13.sp else 14.sp,
+                    lineHeight = if (compact) 15.sp else 17.sp,
+                    fontWeight = if (isToday || record != null || isRestDay || isAbsent) FontWeight.Bold else FontWeight.Medium,
                     color = when {
                         isToday -> MaterialTheme.colorScheme.secondary
                         isRestDay -> Color(0xFFB45309)
