@@ -1,13 +1,15 @@
 {
-  "versionCode": 33,
-  "versionName": "3.12",
-  "forceUpdate": false,
-  "minSupportedVersionCode": 0,
-  "changelog": [
-    "优化工资日历在不同屏幕尺寸下的自适应布局，日历格高度随屏幕宽度调整",
-    "窄屏设备上休息日、缺勤标记改用紧凑图标，避免文字被裁切或重叠",
-    "图例改为双行排列并限制日历字体缩放，提高小屏与大字模式下的显示稳定性"
-  ],
-  "apkUrl": "https://github.com/zengfucai/SalaryBook/releases/download/v3.12/SalaryBook-v3.12.apk",
-  "sha256": "6126f31427a9688e2afd393fa299083819e69ecb41391cfe842fb782b5eef9ae"
+    "versionCode":  34,
+    "versionName":  "3.13",
+    "forceUpdate":  false,
+    "minSupportedVersionCode":  0,
+    "changelog":  [
+                      "新增版本检查与自动更新提醒，启动时后台静默检查最新版本",
+                      "设置页新增「检查更新」入口，支持手动检查并提示当前是否已是最新版本",
+                      "新增更新弹窗、强制更新、APK 下载进度、SHA-256 校验与系统安装",
+                      "优化“我的”页面薪资模式操作按钮与编辑、删除等操作样式",
+                      "优化工资日历日期格比例和单行图例，改善不同屏幕尺寸下的适配"
+                  ],
+    "apkUrl":  "https://github.com/zengfucai/SalaryBook/releases/download/v3.13/SalaryBook-v3.13.apk",
+    "sha256":  "f47ee4189f23d2c0238e36281e774a9a2342856a0342bf4a5f62e7be42053cb8"
 }
