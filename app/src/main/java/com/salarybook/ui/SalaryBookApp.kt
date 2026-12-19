@@ -17,6 +17,7 @@ import com.salarybook.update.AppUpdateManager
 import com.salarybook.update.UpdateCheckResult
 import com.salarybook.update.UpdateManifest
 import com.salarybook.update.UpdateNotificationHelper
+import com.salarybook.update.UpdateOpenSignal
 import com.salarybook.update.UpdatePolicy
 import com.salarybook.update.UpdateScheduler
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +42,28 @@ fun SalaryBookApp() {
 
     var remoteUpdateManifest by remember { mutableStateOf<UpdateManifest?>(null) }
     var showRemoteUpdateDialog by remember { mutableStateOf(false) }
+
+    // 点击通知栏更新提醒时，立即展示缓存的最新版本或重新检查一次
+    LaunchedEffect(Unit) {
+        UpdateOpenSignal.events.collect { stamp ->
+            if (stamp <= 0L) return@collect
+            UpdateNotificationHelper.cancel(appContext)
+            val cached = UpdateNotificationHelper.loadPendingManifest(appContext)
+            if (cached != null && UpdatePolicy.isUpdateAvailable(AppInfo.VERSION_CODE, cached)) {
+                remoteUpdateManifest = cached
+                showRemoteUpdateDialog = true
+            } else {
+                val result = withContext(Dispatchers.IO) {
+                    updateManager.checkForUpdate()
+                }
+                if (result is UpdateCheckResult.Available) {
+                    UpdateNotificationHelper.savePendingManifest(appContext, result.manifest)
+                    remoteUpdateManifest = result.manifest
+                    showRemoteUpdateDialog = true
+                }
+            }
+        }
+    }
 
     // 每次回到前台都检查更新：先显示上次缓存的可用版本，再后台拉取最新清单，不阻塞首页
     LaunchedEffect(lifecycleOwner) {
