@@ -26,8 +26,8 @@ android {
         applicationId = "com.salarybook"
         minSdk = 26
         targetSdk = 34
-        versionCode = 32
-        versionName = "3.11"
+        versionCode = 33
+        versionName = "3.12"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

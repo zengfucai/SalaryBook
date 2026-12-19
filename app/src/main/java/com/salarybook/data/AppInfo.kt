@@ -1,16 +1,16 @@
 ﻿package com.salarybook.data
 
 object AppInfo {
-    const val VERSION_CODE = 32
-    const val VERSION_NAME = "3.11"
+    const val VERSION_CODE = 33
+    const val VERSION_NAME = "3.12"
 
     const val DEVELOPER_EMAIL = "zengyu6239@gmail.com"
     const val ALIPAY_ACCOUNT = "19104916239"
 
     val CHANGELOG: List<String> = listOf(
-        "修复旧版本工时记录因快照类型不同被漏出月度底薪重算，导致满勤底薪多算一天的问题",
-        "周末、法定节假日等非计薪日的旧记录不再叠加基本工资，仅保留加班费、补贴等收入",
-        "工资报表、工资条与首页统一按当前底薪规则兼容历史记录"
+        "优化工资日历在不同屏幕尺寸下的自适应布局，日历格高度随屏幕宽度调整",
+        "窄屏设备上休息日、缺勤标记改用紧凑图标，避免文字被裁切或重叠",
+        "图例改为双行排列并限制日历字体缩放，提高小屏与大字模式下的显示稳定性"
     )
 }
 

@@ -17,8 +17,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.salarybook.data.local.SalaryDatabase
@@ -148,7 +152,7 @@ fun CalendarScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
+                Column(Modifier.weight(1f).padding(end = 10.dp)) {
                     Text(
                         "工资日历",
                         style = MaterialTheme.typography.headlineSmall,
@@ -159,7 +163,9 @@ fun CalendarScreen(
                     Text(
                         "$monthLabel · 点击日期查看当天工时",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Surface(
@@ -295,17 +301,23 @@ fun CalendarScreen(
                                 )
                             }
 
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
                                 Text(
                                     monthLabel,
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     "本月 ${monthRecords.size} 条记录",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
                                 )
                             }
 
@@ -364,34 +376,55 @@ fun CalendarScreen(
                         }
                     }
 
-                    days.chunked(7).forEach { week ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            week.forEach { date ->
-                                if (date == null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(74.dp)
-                                    )
-                                } else {
-                                    val record = displayMonthRecords.firstOrNull {
-                                        it.workDate == date.toString()
-                                    }
+                    val gridSpacing = 4.dp
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val cellWidth = (maxWidth - gridSpacing * 6f) / 7f
+                        val cellHeight = (cellWidth * 1.25f).coerceIn(72.dp, 90.dp)
+                        val compactCell = cellWidth < 48.dp
+                        val baseDensity = LocalDensity.current
+                        val gridFontScale = if (compactCell) {
+                            baseDensity.fontScale.coerceIn(0.85f, 1f)
+                        } else {
+                            baseDensity.fontScale.coerceIn(0.85f, 1.15f)
+                        }
 
-                                    CalendarDayCell(
-                                        date = date,
-                                        record = record,
-                                        isToday = date == today,
-                                        isRestDay = date in restDateSet,
-                                        isAbsent = date in absentDisplayDates,
-                                        onClick = {
-                                            onOpenDay(date)
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
+                        CompositionLocalProvider(
+                            LocalDensity provides Density(baseDensity.density, gridFontScale)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(gridSpacing)) {
+                                days.chunked(7).forEach { week ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(gridSpacing)
+                                    ) {
+                                        week.forEach { date ->
+                                            if (date == null) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(cellHeight)
+                                                )
+                                            } else {
+                                                val record = displayMonthRecords.firstOrNull {
+                                                    it.workDate == date.toString()
+                                                }
+
+                                                CalendarDayCell(
+                                                    date = date,
+                                                    record = record,
+                                                    isToday = date == today,
+                                                    isRestDay = date in restDateSet,
+                                                    isAbsent = date in absentDisplayDates,
+                                                    cellHeight = cellHeight,
+                                                    compact = compactCell,
+                                                    onClick = {
+                                                        onOpenDay(date)
+                                                    },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -403,81 +436,31 @@ fun CalendarScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(
-                                        MaterialTheme.colorScheme.primary,
-                                        RoundedCornerShape(50)
-                                    )
-                            )
-                            Text(
-                                "有工资记录",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(
-                                        MaterialTheme.colorScheme.secondary,
-                                        RoundedCornerShape(50)
-                                    )
-                            )
-                            Text(
-                                "今天",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(
-                                        RestDayAccent,
-                                        RoundedCornerShape(50)
-                                    )
-                            )
-                            Text(
-                                "休息日",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(
-                                        AbsentDayAccent,
-                                        RoundedCornerShape(50)
-                                    )
-                            )
-                            Text(
-                                "缺勤",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        CalendarLegendItem(
+                            label = "有工资记录",
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        CalendarLegendItem(
+                            label = "今天",
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CalendarLegendItem(
+                            label = "休息日",
+                            color = RestDayAccent
+                        )
+                        CalendarLegendItem(
+                            label = "缺勤",
+                            color = AbsentDayAccent
+                        )
                     }
                 }
             }
@@ -527,6 +510,28 @@ private fun MonthStatCard(
     }
 }
 
+@Composable
+private fun CalendarLegendItem(
+    label: String,
+    color: Color
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .background(color, RoundedCornerShape(50))
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
 private val RestDayAccent = Color(0xFFE67E22)
 private val AbsentDayAccent = Color(0xFFD64545)
 
@@ -537,6 +542,8 @@ private fun CalendarDayCell(
     isToday: Boolean,
     isRestDay: Boolean,
     isAbsent: Boolean,
+    cellHeight: Dp,
+    compact: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -556,10 +563,20 @@ private fun CalendarDayCell(
         record != null -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
         else -> Color.Transparent
     }
+    val markerText = when {
+        isRestDay -> "休"
+        isAbsent -> "缺"
+        else -> null
+    }
+    val markerColor = if (isRestDay) RestDayAccent else AbsentDayAccent
+    val compactTextStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = if (compact) 9.sp else MaterialTheme.typography.labelSmall.fontSize,
+        lineHeight = if (compact) 10.sp else MaterialTheme.typography.labelSmall.lineHeight
+    )
 
     Surface(
         modifier = modifier
-            .height(74.dp)
+            .height(cellHeight)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         color = background,
@@ -571,10 +588,9 @@ private fun CalendarDayCell(
                 .padding(horizontal = 2.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
+            Box(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     date.dayOfMonth.toString(),
@@ -586,22 +602,35 @@ private fun CalendarDayCell(
                         isAbsent -> AbsentDayAccent
                         isWeekend -> MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
                         else -> MaterialTheme.colorScheme.onSurface
-                    }
+                    },
+                    maxLines = 1,
+                    softWrap = false
                 )
-                if (isRestDay && record != null) {
-                    Spacer(Modifier.width(3.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .background(RestDayAccent, RoundedCornerShape(50)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "休",
-                            color = Color.White,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
+                if (record != null && markerText != null) {
+                    if (compact) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .size(6.dp)
+                                .background(markerColor, RoundedCornerShape(50))
                         )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .size(15.dp)
+                                .background(markerColor, RoundedCornerShape(50)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                markerText,
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                lineHeight = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -619,52 +648,58 @@ private fun CalendarDayCell(
                     ) {
                         Text(
                             moneyShort(record.totalPay),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = compactTextStyle,
                             color = if (record.totalPay < 0) {
                                 MaterialTheme.colorScheme.error
                             } else {
                                 MaterialTheme.colorScheme.primary
                             },
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
 
                         Text(
                             formatHours(recordTotalMinutes(record)),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = compactTextStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
-                } else if (isRestDay) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = RestDayAccent
-                    ) {
-                        Text(
-                            "休息日",
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            color = Color.White,
-                            fontSize = 9.sp,
-                            lineHeight = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    }
-                } else if (isAbsent) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = AbsentDayAccent
-                    ) {
-                        Text(
-                            "缺勤",
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            color = Color.White,
-                            fontSize = 9.sp,
-                            lineHeight = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
+                } else if (markerText != null) {
+                    if (compact) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .background(markerColor, RoundedCornerShape(50)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                markerText,
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                lineHeight = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = markerColor
+                        ) {
+                            Text(
+                                if (isRestDay) "休息日" else "缺勤",
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                lineHeight = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
