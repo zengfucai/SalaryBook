@@ -1,7 +1,7 @@
 {
   "versionCode": 35,
   "versionName": "3.14-test",
-  "forceUpdate": false,
+  "forceUpdate": true,
   "minSupportedVersionCode": 0,
   "changelog": [
     "测试新版本弹窗和稍后更新逻辑",
