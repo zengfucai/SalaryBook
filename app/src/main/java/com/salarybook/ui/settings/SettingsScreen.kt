@@ -472,7 +472,7 @@ fun SettingsScreen(
 
             SettingItem(
                 title = if (checkingUpdate) "正在检查更新…" else "检查更新",
-                description = "当前版本 ${AppInfo.VERSION_NAME} · 从 GitHub 检查是否有新版本",
+                description = "当前版本 ${AppInfo.VERSION_NAME} · 检查是否有新版本",
                 onClick = { triggerUpdateCheck() }
             )
 
