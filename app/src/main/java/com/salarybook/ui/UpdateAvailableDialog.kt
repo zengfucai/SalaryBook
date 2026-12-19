@@ -91,6 +91,7 @@ fun UpdateAvailableDialog(
 
         if (!manager.canRequestPackageInstalls()) {
             manager.openInstallPermissionSettings()
+            stage = UpdateStage.ERROR
             errorMessage = "请先允许本应用安装未知应用，返回后再次点击「立即更新」。"
             return
         }
