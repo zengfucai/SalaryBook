@@ -7,6 +7,7 @@ object AppPreferences {
     private const val PREFS_NAME = "app_settings"
     private const val KEY_DARK_MODE = "dark_mode"
     private const val KEY_LAST_SEEN_VERSION = "last_seen_version_code"
+    private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version_code"
 
     fun isDarkMode(context: Context): Boolean {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -32,6 +33,21 @@ object AppPreferences {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putInt(KEY_LAST_SEEN_VERSION, versionCode)
+            .apply()
+    }
+
+    /**
+     * 用户选择“稍后更新”的版本号，同一版本启动时不再自动弹窗。
+     */
+    fun getSkippedUpdateVersion(context: Context): Int {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_SKIPPED_UPDATE_VERSION, 0)
+    }
+
+    fun setSkippedUpdateVersion(context: Context, versionCode: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_SKIPPED_UPDATE_VERSION, versionCode)
             .apply()
     }
 }

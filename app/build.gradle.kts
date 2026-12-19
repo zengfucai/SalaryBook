@@ -18,6 +18,11 @@ val releaseStoreFile = localProperties.getProperty("RELEASE_STORE_FILE").orEmpty
 val hasReleaseSigning = releaseStoreFile.isNotBlank() &&
         rootProject.file(releaseStoreFile).exists()
 
+val updateManifestUrl = (project.findProperty("updateManifestUrl") as String?)
+    ?.trim()
+    ?.takeIf { it.isNotBlank() }
+    ?: "https://zengfucai.github.io/SalaryBook/version.json"
+
 android {
     namespace = "com.salarybook"
     compileSdk = 34
@@ -26,8 +31,14 @@ android {
         applicationId = "com.salarybook"
         minSdk = 26
         targetSdk = 34
-        versionCode = 33
-        versionName = "3.12"
+        versionCode = 34
+        versionName = "3.13"
+
+        buildConfigField(
+            "String",
+            "UPDATE_MANIFEST_URL",
+            "\"${updateManifestUrl.replace("\"", "\\\"")}\""
+        )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -67,6 +78,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

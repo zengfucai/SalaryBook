@@ -24,6 +24,7 @@ import com.salarybook.ui.home.HomeScreen
 import com.salarybook.ui.record.RecordScreen
 import com.salarybook.ui.report.ReportScreen
 import com.salarybook.ui.settings.SettingsScreen
+import com.salarybook.update.UpdateManifest
 import java.time.LocalDate
 
 enum class AppPage(
@@ -40,7 +41,8 @@ enum class AppPage(
 @Composable
 fun AppNavigation(
     darkMode: Boolean = false,
-    onDarkModeChange: (Boolean) -> Unit = {}
+    onDarkModeChange: (Boolean) -> Unit = {},
+    onUpdateFound: (UpdateManifest) -> Unit = {}
 ) {
     var currentPage by remember {
         mutableStateOf(AppPage.HOME)
@@ -115,7 +117,8 @@ fun AppNavigation(
                     AppPage.REPORT -> ReportScreen()
                     AppPage.SETTINGS -> SettingsScreen(
                         darkMode = darkMode,
-                        onDarkModeChange = onDarkModeChange
+                        onDarkModeChange = onDarkModeChange,
+                        onUpdateFound = onUpdateFound
                     )
                 }
             }

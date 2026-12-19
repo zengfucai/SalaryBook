@@ -1,6 +1,7 @@
 ﻿
 package com.salarybook.ui.settings
 
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -31,6 +32,9 @@ import com.salarybook.data.local.WorkProfileEntity
 import com.salarybook.domain.salary.SalaryItemConfig
 import com.salarybook.domain.salary.SalaryModeValidator
 import com.salarybook.domain.salary.salaryTypeName
+import com.salarybook.update.AppUpdateManager
+import com.salarybook.update.UpdateCheckResult
+import com.salarybook.update.UpdateManifest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,10 +47,12 @@ private val SettingsGreen = Color(0xFF159B70)
 @Composable
 fun SettingsScreen(
     darkMode: Boolean = false,
-    onDarkModeChange: (Boolean) -> Unit = {}
+    onDarkModeChange: (Boolean) -> Unit = {},
+    onUpdateFound: (UpdateManifest) -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
+    val updateManager = remember { AppUpdateManager(context) }
 
     val repository = remember {
         SalaryRepository(SalaryDatabase.getInstance(context))
@@ -78,7 +84,34 @@ fun SettingsScreen(
 
     var message by remember { mutableStateOf("") }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var checkingUpdate by remember { mutableStateOf(false) }
     var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
+
+    val triggerUpdateCheck = {
+        if (!checkingUpdate) {
+            checkingUpdate = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    updateManager.checkForUpdate()
+                }
+                checkingUpdate = false
+                when (result) {
+                    is UpdateCheckResult.Available -> onUpdateFound(result.manifest)
+                    UpdateCheckResult.UpToDate -> Toast.makeText(
+                        context,
+                        "当前已是最新版本",
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    is UpdateCheckResult.Failed -> Toast.makeText(
+                        context,
+                        "检查更新失败：${result.message}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -430,6 +463,17 @@ fun SettingsScreen(
                         arrayOf("application/json", "text/plain", "*/*")
                     )
                 }
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 6.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+
+            SettingItem(
+                title = if (checkingUpdate) "正在检查更新…" else "检查更新",
+                description = "当前版本 ${AppInfo.VERSION_NAME} · 从 GitHub 检查是否有新版本",
+                onClick = { triggerUpdateCheck() }
             )
 
             HorizontalDivider(
