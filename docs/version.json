@@ -1,12 +1,11 @@
 {
   "versionCode": 35,
   "versionName": "3.14-test",
-  "forceUpdate": false,
+  "forceUpdate": true,
   "minSupportedVersionCode": 0,
   "changelog": [
-    "测试版本检查弹窗",
-    "测试稍后更新与手动检查",
-    "测试安装包下载与校验"
+    "强制更新测试：必须立即更新或退出应用",
+    "验证返回键与点击外部不可跳过"
   ],
   "apkUrl": "https://github.com/zengfucai/SalaryBook/releases/download/v3.12/SalaryBook-v3.12.apk",
   "sha256": "6126f31427a9688e2afd393fa299083819e69ecb41391cfe842fb782b5eef9ae"
