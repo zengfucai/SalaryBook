@@ -36,7 +36,13 @@ function Get-VersionInfo {
 }
 
 function Get-GitHubToken {
-    $lines = "protocol=https`nhost=github.com`n`n" | git credential fill 2>$null
+    $tmp = [IO.Path]::GetTempFileName()
+try {
+        [IO.File]::WriteAllText($tmp, "protocol=https`nhost=github.com`n`n", (New-Object Text.UTF8Encoding($false)))
+        $lines = & cmd.exe /c "git credential fill < `"$tmp`"" 2>$null
+    } finally {
+        Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+    }
     $token = ($lines | Where-Object { $_ -like "password=*" } | Select-Object -First 1) -replace "^password=", ""
     if ([string]::IsNullOrWhiteSpace($token)) {
         throw "No stored GitHub credential found. Please login with git credential manager first."
@@ -173,7 +179,7 @@ $manifestJson = ($manifest | ConvertTo-Json -Depth 6) + "`n"
 $statusAfter = git status --porcelain -- docs/version.json
 if ($statusAfter) {
     git add docs/version.json
-    git commit -m "chore: 发布 $tag 版本清单"
+    git commit -m "chore: publish $tag manifest"
 }
 Push-ManifestCommit
 
