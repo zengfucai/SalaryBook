@@ -1,12 +1,12 @@
 {
-  "versionCode": 33,
-  "versionName": "3.12",
+  "versionCode": 35,
+  "versionName": "3.14-test",
   "forceUpdate": false,
   "minSupportedVersionCode": 0,
   "changelog": [
-    "优化工资日历在不同屏幕尺寸下的自适应布局，日历格高度随屏幕宽度调整",
-    "窄屏设备上休息日、缺勤标记改用紧凑图标，避免文字被裁切或重叠",
-    "图例改为双行排列并限制日历字体缩放，提高小屏与大字模式下的显示稳定性"
+    "测试版本检查弹窗",
+    "测试稍后更新与手动检查",
+    "测试安装包下载与校验"
   ],
   "apkUrl": "https://github.com/zengfucai/SalaryBook/releases/download/v3.12/SalaryBook-v3.12.apk",
   "sha256": "6126f31427a9688e2afd393fa299083819e69ecb41391cfe842fb782b5eef9ae"
