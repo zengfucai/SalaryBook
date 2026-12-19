@@ -4,9 +4,10 @@
     "forceUpdate":  false,
     "minSupportedVersionCode":  0,
     "changelog":  [
-                      "测试版本更新弹窗功能",
-                      "确认应用能够检测到新版本并显示更新提示"
+                      "新增后台定时检查更新，未打开 APP 时也可在通知栏收到新版本提醒",
+                      "打开 APP 时自动检查新版本并弹出更新提示，无需手动点击检查更新",
+                      "点击更新通知或重新打开 APP 都会展示更新弹窗，升级后原有数据继续保留"
                   ],
-    "apkUrl":  "https://github.com/zengfucai/SalaryBook/releases/download/v3.13/SalaryBook-v3.13.apk",
-    "sha256":  "f47ee4189f23d2c0238e36281e774a9a2342856a0342bf4a5f62e7be42053cb8"
+    "apkUrl":  "https://github.com/zengfucai/SalaryBook/releases/download/v3.14/SalaryBook-v3.14.apk",
+    "sha256":  "80714234561edb26a0b90ae91d71ef7da4bea6862ba5b21c9cd4f9e243d67c49"
 }
