@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Handler
 import android.os.Looper
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,6 +74,9 @@ fun UpdateAvailableDialog(
     var infoMessage by remember(manifest.versionCode) { mutableStateOf<String?>(null) }
 
     val isBusy = stage == UpdateStage.DOWNLOADING || stage == UpdateStage.VERIFYING
+
+    // 强制更新或下载过程中屏蔽系统返回键，避免退出弹窗暴露主界面
+    BackHandler(enabled = forceUpdate || isBusy) { }
 
     DisposableEffect(Unit) {
         onDispose {
