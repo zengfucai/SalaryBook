@@ -4,6 +4,7 @@ package com.salarybook.ui.settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -191,7 +192,8 @@ fun SettingsScreen(
         SettingsCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     "薪资模式",
@@ -199,14 +201,13 @@ fun SettingsScreen(
                     fontWeight = FontWeight.Bold
                 )
 
-                TextButton(
+                SettingsPrimaryActionButton(
+                    text = "+ 新建薪资模式",
                     onClick = {
                         editingProfile = null
                         editorVisible = true
                     }
-                ) {
-                    Text("+ 新建薪资模式")
-                }
+                )
             }
 
             if (profiles.isEmpty()) {
@@ -226,7 +227,8 @@ fun SettingsScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -241,7 +243,13 @@ fun SettingsScreen(
                                 "当前使用",
                                 color = SettingsGreen,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .background(
+                                        SettingsGreen.copy(alpha = 0.12f),
+                                        RoundedCornerShape(999.dp)
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -254,12 +262,16 @@ fun SettingsScreen(
                         fontSize = 12.sp
                     )
 
+                    Spacer(Modifier.height(6.dp))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (profile.id != activeProfile?.id) {
-                            TextButton(
+                            SettingsPrimaryActionButton(
+                                text = "设为当前",
                                 onClick = {
                                     scope.launch {
                                         try {
@@ -270,21 +282,19 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
-                            ) {
-                                Text("设为当前")
-                            }
+                            )
                         }
 
-                        TextButton(
+                        SettingsOutlineActionButton(
+                            text = "编辑",
                             onClick = {
                                 editingProfile = profile
                                 editorVisible = true
                             }
-                        ) {
-                            Text("编辑")
-                        }
+                        )
 
-                        TextButton(
+                        SettingsDangerActionButton(
+                            text = "删除",
                             onClick = {
                                 if (profiles.size <= 1) {
                                     message = "至少需要保留一个薪资模式，不能删除最后一个薪资模式。"
@@ -292,13 +302,8 @@ fun SettingsScreen(
                                     deletingProfile = profile
                                 }
                             },
-                            enabled = profiles.size > 1,
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error
-                            )
-                        ) {
-                            Text("删除")
-                        }
+                            enabled = profiles.size > 1
+                        )
                     }
                 }
             }
@@ -319,9 +324,10 @@ fun SettingsScreen(
                     fontWeight = FontWeight.Bold
                 )
 
-                TextButton(onClick = { personalEditorVisible = true }) {
-                    Text("编辑")
-                }
+                SettingsOutlineActionButton(
+                    text = "编辑",
+                    onClick = { personalEditorVisible = true }
+                )
             }
 
             val info = personalProfile
@@ -1112,6 +1118,84 @@ fun ProfileInput(
             singleLine = true,
             shape = RoundedCornerShape(12.dp)
         )
+    }
+}
+
+@Composable
+private fun SettingsPrimaryActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 36.dp),
+        enabled = enabled,
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+            contentColor = MaterialTheme.colorScheme.primary,
+            disabledContainerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        )
+    ) {
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun SettingsOutlineActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 36.dp),
+        enabled = enabled,
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        border = BorderStroke(
+            1.dp,
+            if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outlineVariant
+        ),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = MaterialTheme.colorScheme.primary,
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        )
+    ) {
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun SettingsDangerActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 36.dp),
+        enabled = enabled,
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        border = BorderStroke(
+            1.dp,
+            if (enabled) MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
+            else MaterialTheme.colorScheme.outlineVariant
+        ),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = MaterialTheme.colorScheme.error,
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        )
+    ) {
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
