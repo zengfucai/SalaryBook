@@ -435,33 +435,34 @@ fun CalendarScreen(
                         color = MaterialTheme.colorScheme.outlineVariant
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CalendarLegendItem(
-                            label = "有工资记录",
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        CalendarLegendItem(
-                            label = "今天",
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CalendarLegendItem(
-                            label = "休息日",
-                            color = RestDayAccent
-                        )
-                        CalendarLegendItem(
-                            label = "缺勤",
-                            color = AbsentDayAccent
-                        )
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val compactLegend = maxWidth < 300.dp
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CalendarLegendItem(
+                                label = "有工资记录",
+                                color = MaterialTheme.colorScheme.primary,
+                                compact = compactLegend
+                            )
+                            CalendarLegendItem(
+                                label = "今天",
+                                color = MaterialTheme.colorScheme.secondary,
+                                compact = compactLegend
+                            )
+                            CalendarLegendItem(
+                                label = "休息日",
+                                color = RestDayAccent,
+                                compact = compactLegend
+                            )
+                            CalendarLegendItem(
+                                label = "缺勤",
+                                color = AbsentDayAccent,
+                                compact = compactLegend
+                            )
+                        }
                     }
                 }
             }
@@ -514,21 +515,26 @@ private fun MonthStatCard(
 @Composable
 private fun CalendarLegendItem(
     label: String,
-    color: Color
+    color: Color,
+    compact: Boolean = false
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 5.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(8.dp)
+                .size(if (compact) 6.dp else 8.dp)
                 .background(color, RoundedCornerShape(50))
         )
         Text(
             label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = if (compact) 10.sp else 11.sp
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
