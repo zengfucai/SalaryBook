@@ -8,6 +8,8 @@ object AppPreferences {
     private const val KEY_DARK_MODE = "dark_mode"
     private const val KEY_LAST_SEEN_VERSION = "last_seen_version_code"
     private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version_code"
+    private const val KEY_LAST_NOTIFIED_UPDATE_VERSION = "last_notified_update_version_code"
+    private const val KEY_NOTIFICATION_PERMISSION_ASKED = "notification_permission_asked"
 
     fun isDarkMode(context: Context): Boolean {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -48,6 +50,30 @@ object AppPreferences {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putInt(KEY_SKIPPED_UPDATE_VERSION, versionCode)
+            .apply()
+    }
+
+    fun getLastNotifiedUpdateVersion(context: Context): Int {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_LAST_NOTIFIED_UPDATE_VERSION, 0)
+    }
+
+    fun setLastNotifiedUpdateVersion(context: Context, versionCode: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_LAST_NOTIFIED_UPDATE_VERSION, versionCode)
+            .apply()
+    }
+
+    fun hasAskedNotificationPermission(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_NOTIFICATION_PERMISSION_ASKED, false)
+    }
+
+    fun setAskedNotificationPermission(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_NOTIFICATION_PERMISSION_ASKED, true)
             .apply()
     }
 }

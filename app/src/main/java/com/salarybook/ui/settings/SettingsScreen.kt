@@ -36,6 +36,7 @@ import com.salarybook.domain.salary.salaryTypeName
 import com.salarybook.update.AppUpdateManager
 import com.salarybook.update.UpdateCheckResult
 import com.salarybook.update.UpdateManifest
+import com.salarybook.update.UpdateNotificationHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,12 +98,18 @@ fun SettingsScreen(
                 }
                 checkingUpdate = false
                 when (result) {
-                    is UpdateCheckResult.Available -> onUpdateFound(result.manifest)
-                    UpdateCheckResult.UpToDate -> Toast.makeText(
-                        context,
-                        "当前已是最新版本",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    is UpdateCheckResult.Available -> {
+                        UpdateNotificationHelper.savePendingManifest(context, result.manifest)
+                        onUpdateFound(result.manifest)
+                    }
+                    UpdateCheckResult.UpToDate -> {
+                        UpdateNotificationHelper.clearPendingManifest(context)
+                        Toast.makeText(
+                            context,
+                            "当前已是最新版本",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
 
                     is UpdateCheckResult.Failed -> Toast.makeText(
                         context,

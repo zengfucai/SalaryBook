@@ -7,13 +7,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.salarybook.data.AppInfo
 import com.salarybook.data.AppPreferences
 import com.salarybook.ui.theme.SalaryBookTheme
 import com.salarybook.update.AppUpdateManager
 import com.salarybook.update.UpdateCheckResult
 import com.salarybook.update.UpdateManifest
+import com.salarybook.update.UpdateNotificationHelper
 import com.salarybook.update.UpdatePolicy
+import com.salarybook.update.UpdateScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -22,6 +27,7 @@ fun SalaryBookApp() {
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext }
     val updateManager = remember(appContext) { AppUpdateManager(appContext) }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     var darkMode by remember {
         mutableStateOf(AppPreferences.isDarkMode(context))
@@ -36,16 +42,37 @@ fun SalaryBookApp() {
     var remoteUpdateManifest by remember { mutableStateOf<UpdateManifest?>(null) }
     var showRemoteUpdateDialog by remember { mutableStateOf(false) }
 
-    // 启动后在后台静默检查更新，不阻塞首页加载
-    LaunchedEffect(Unit) {
-        val result = withContext(Dispatchers.IO) {
-            updateManager.checkForUpdate()
-        }
-        if (result is UpdateCheckResult.Available) {
-            val skippedVersion = AppPreferences.getSkippedUpdateVersion(appContext)
-            if (UpdatePolicy.shouldPromptOnStartup(AppInfo.VERSION_CODE, result.manifest, skippedVersion)) {
-                remoteUpdateManifest = result.manifest
+    // 每次回到前台都检查更新：先显示上次缓存的可用版本，再后台拉取最新清单，不阻塞首页
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            UpdateScheduler.schedule(appContext)
+            UpdateNotificationHelper.cancel(appContext)
+
+            val cached = UpdateNotificationHelper.loadPendingManifest(appContext)
+            if (cached != null && UpdatePolicy.isUpdateAvailable(AppInfo.VERSION_CODE, cached)) {
+                remoteUpdateManifest = cached
                 showRemoteUpdateDialog = true
+            }
+
+            val result = withContext(Dispatchers.IO) {
+                updateManager.checkForUpdate()
+            }
+            when (result) {
+                is UpdateCheckResult.Available -> {
+                    UpdateNotificationHelper.savePendingManifest(appContext, result.manifest)
+                    remoteUpdateManifest = result.manifest
+                    showRemoteUpdateDialog = true
+                }
+
+                UpdateCheckResult.UpToDate -> {
+                    UpdateNotificationHelper.clearPendingManifest(appContext)
+                    remoteUpdateManifest = null
+                    showRemoteUpdateDialog = false
+                }
+
+                is UpdateCheckResult.Failed -> {
+                    // 网络异常时保留已有缓存提醒，不打断正常使用
+                }
             }
         }
     }
@@ -58,6 +85,7 @@ fun SalaryBookApp() {
                 AppPreferences.setDarkMode(context, enabled)
             },
             onUpdateFound = { manifest ->
+                UpdateNotificationHelper.savePendingManifest(appContext, manifest)
                 remoteUpdateManifest = manifest
                 showRemoteUpdateDialog = true
             }
@@ -76,7 +104,7 @@ fun SalaryBookApp() {
                 UpdateAvailableDialog(
                     manifest = pendingUpdate,
                     onLater = {
-                        AppPreferences.setSkippedUpdateVersion(appContext, pendingUpdate.versionCode)
+                        UpdateNotificationHelper.showUpdateNotification(appContext, pendingUpdate)
                         showRemoteUpdateDialog = false
                     },
                     onExitApp = {

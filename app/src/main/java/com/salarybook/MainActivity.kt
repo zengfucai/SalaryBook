@@ -1,12 +1,16 @@
 
 package com.salarybook
 
+import android.Manifest
 import android.app.ActivityManager
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.salarybook.data.AppPreferences
 import com.salarybook.ui.SalaryBookApp
 
 class MainActivity : ComponentActivity() {
@@ -30,6 +34,14 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             SalaryBookApp()
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !AppPreferences.hasAskedNotificationPermission(this)
+        ) {
+            AppPreferences.setAskedNotificationPermission(this)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1002)
         }
     }
 }
